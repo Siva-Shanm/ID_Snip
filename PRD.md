@@ -116,7 +116,7 @@ These override everything else in this document. Don't break one without the own
 1. **Free.** No paid services, licences, stores or API keys, for the owner or for users. No ads, watermarks or paywalls.
 2. **On-device only.** Photos, signatures and derived face data are never sent anywhere.
 3. **No backend.** Static files only. No accounts, database, cloud functions or cloud AI.
-4. **No tracking.** No analytics, telemetry, crash reporting, or third-party fonts, scripts or CDNs. This includes telemetry inside dependencies (section 9.4).
+4. **No tracking.** No analytics, telemetry, crash reporting, or third-party fonts, scripts or CDNs. This includes telemetry inside dependencies (section 9.4). One accepted exception: the host's own error reports (section 9.7).
 5. **Works offline** once set up.
 6. **Works on iPhone.** It is a v1 requirement, not an extra.
 7. **Licence-clean.** Every library, model and image must allow free public use. No AGPL. No non-commercial models.
@@ -695,7 +695,7 @@ interface EditState {
 - **Cloudflare Pages, free plan:** supports the custom headers we need. Limit is 25 MiB per file.
 - GitHub Pages is the backup but doesn't support custom headers. In that case use a CSP `<meta>` tag, which can't do everything headers can.
 - Use the free subdomain. No paid domain.
-- **Open issue:** Cloudflare adds a `NEL` header to `pages.dev` sites, which asks Chrome to report failed requests to Cloudflare. It can't be removed through `_headers`. It carries no photo data but conflicts with constraint 4. Owner to decide, see `docs/m0-findings.md`.
+- **Accepted exception to constraint 4:** Cloudflare adds a `NEL` header to our `pages.dev` site, which asks Chrome to report failed requests to Cloudflare. It can't be removed through `_headers` and carries no photo data. Privacy wording must not claim that nothing at all is reported. See `docs/m0-findings.md`.
 - Run the ONNX runtime single-threaded at first. Multi-threading needs cross-origin isolation headers, so add it only if speed demands it.
 - Creating accounts and publishing the site are the owner's actions. Ask before doing either.
 
@@ -952,6 +952,7 @@ README should cover: what it does, a live demo, screenshots, how the KB targetin
 | HEIC import only | Export is difficult and rarely useful | HEIC export |
 | English only for now | Owner's choice | Arabic in v1. Still use logical CSS properties and keep text in one file so it's easier later |
 | Host on Cloudflare Pages | Supports the custom security headers | GitHub Pages |
+| Accept Cloudflare's `NEL` error reports | Can't be turned off, no photo data, and the host already sees every visit | Moving to GitHub Pages and losing custom headers |
 | Name: IDSnip, for now | Owner's choice | Deadpan, Sit Still, Unsmile, Straightface and others were discussed |
 
 ---

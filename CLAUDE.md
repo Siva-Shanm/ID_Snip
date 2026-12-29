@@ -11,7 +11,7 @@ Live M0 test site: https://id-snip.pages.dev (Cloudflare Pages, redeploys on eve
 1. Free: no paid services, licences, keys, ads or watermarks.
 2. Photos, signatures and face data never leave the device.
 3. No backend. Static files only.
-4. No tracking or third-party requests, including telemetry inside dependencies.
+4. No tracking or third-party requests, including telemetry inside dependencies. Only accepted exception: Cloudflare's NEL error reports (PRD 9.7).
 5. Works offline once set up.
 6. Works on iPhone.
 7. Licence-clean: no AGPL, no non-commercial models.

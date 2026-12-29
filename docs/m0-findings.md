@@ -18,7 +18,19 @@
 
 https://id-snip.pages.dev serves the same files as the local build, with our security headers. The import, face detection and MODNet pages work there in desktop Chromium.
 
-**Open issue: Cloudflare adds a Network Error Logging (`NEL`) header.** It asks supporting browsers, such as Chrome, to report failed requests to `a.nel.cloudflare.com`. A report covers the connection (page address, error type, timing), never photo contents. CSP doesn't cover these reports, and page tests can't see them. Setting our own `NEL` header in `_headers` was tried and Cloudflare overwrote it. This conflicts with PRD constraint 4, so the owner needs to accept it as an exception or change host.
+**Accepted exception: Cloudflare adds a Network Error Logging (`NEL`) header.** It asks supporting browsers, such as Chrome, to report failed requests to `a.nel.cloudflare.com`. A report covers the connection (page address, error type, timing), never photo contents. CSP doesn't cover these reports, and page tests can't see them. Setting our own `NEL` header in `_headers` was tried and Cloudflare overwrote it. This conflicts with PRD constraint 4. The owner accepted it as an exception on 29 December 2026.
+
+## MODNet sample from the owner, 29 December 2026
+
+One portrait with a blurred city background (not committed, it's a watermarked photo). The owner's result, device and model size not recorded, showed a leftover smudge beside one ear and a greenish edge on the jacket. Rerun on desktop with all three sizes:
+
+| Size | Smudge by the ear | Edges |
+|---|---|---|
+| Quantised | Yes | Thin fringe of the old background |
+| Half precision | No | Same fringe |
+| Full | No | Same fringe |
+
+Half precision looked the same as full. Quantised has now failed on both photos tried. The fringe is what spill removal (PRD 8.8, M3) is for.
 
 ## Phones
 
@@ -44,4 +56,5 @@ Type the phone and OS version on the first page, run the tests, tap **Copy resul
 
 ## Recommendations
 
-None yet. They need the phone results.
+- MODNet: use half precision, drop quantised. Provisional, based on two photos on desktop.
+- Everything else needs the phone results.
