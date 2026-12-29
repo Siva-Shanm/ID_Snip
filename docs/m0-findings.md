@@ -14,6 +14,12 @@
 | MODNet, WASM, one thread | About 1.5 s per run for all three sizes |
 | MODNet quality, one photo | Quantised (6.6 MB) erased part of the torso. Half precision (13 MB) and full (25.9 MB) looked clean |
 
+## Live site, 29 December 2026
+
+https://id-snip.pages.dev serves the same files as the local build, with our security headers. The import, face detection and MODNet pages work there in desktop Chromium.
+
+**Open issue: Cloudflare adds a Network Error Logging (`NEL`) header.** It asks supporting browsers, such as Chrome, to report failed requests to `a.nel.cloudflare.com`. A report covers the connection (page address, error type, timing), never photo contents. CSP doesn't cover these reports, and page tests can't see them. Setting our own `NEL` header in `_headers` was tried and Cloudflare overwrote it. This conflicts with PRD constraint 4, so the owner needs to accept it as an exception or change host.
+
 ## Phones
 
 | Phone | OS version | 1 Shortcut + Paste | 2 Face detection | 3 MODNet | 4 Share target |

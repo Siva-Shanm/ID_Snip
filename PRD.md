@@ -695,6 +695,7 @@ interface EditState {
 - **Cloudflare Pages, free plan:** supports the custom headers we need. Limit is 25 MiB per file.
 - GitHub Pages is the backup but doesn't support custom headers. In that case use a CSP `<meta>` tag, which can't do everything headers can.
 - Use the free subdomain. No paid domain.
+- **Open issue:** Cloudflare adds a `NEL` header to `pages.dev` sites, which asks Chrome to report failed requests to Cloudflare. It can't be removed through `_headers`. It carries no photo data but conflicts with constraint 4. Owner to decide, see `docs/m0-findings.md`.
 - Run the ONNX runtime single-threaded at first. Multi-threading needs cross-origin isolation headers, so add it only if speed demands it.
 - Creating accounts and publishing the site are the owner's actions. Ask before doing either.
 
