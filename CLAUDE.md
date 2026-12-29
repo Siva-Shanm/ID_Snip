@@ -4,6 +4,8 @@ Free, on-device ID photo PWA. Read [PRD.md](PRD.md) before working. Section 0 co
 
 **Current milestone: M0** (prove the risky parts). Test pages are built. Waiting on real-phone results in `docs/m0-findings.md`. Don't start M1 without a go-ahead.
 
+Live M0 test site: https://id-snip.pages.dev (Cloudflare Pages, redeploys on every push).
+
 ## Hard constraints (PRD section 3; don't break without the owner agreeing)
 
 1. Free: no paid services, licences, keys, ads or watermarks.

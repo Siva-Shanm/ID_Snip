@@ -7,7 +7,7 @@ Not yet tried on a real iPhone. Action names can differ slightly between iOS ver
 3. In the "Receive ... from Share Sheet" block that appears, leave only **Images** ticked.
 4. Add **Convert Image**. Set it to **JPEG**, quality to the maximum, and **Preserve Metadata** off.
 5. Add **Copy to Clipboard**. Its input should be the converted image.
-6. Add **Open URLs** with `https://<your-site>.pages.dev/import?source=shortcut`.
+6. Add **Open URLs** with `https://id-snip.pages.dev/import?source=shortcut`.
 
 To use it: Photos → a photo → Share → **IDSnip** → tap **Paste photo** → allow the paste.
 
