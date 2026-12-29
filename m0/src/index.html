@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IDSnip M0 tests</title><link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png">
+<script type="module" src="/index.js"></script></head><body>
+<h1>IDSnip M0 tests</h1>
+<p>Throwaway test pages, not the real app. Photos stay on this device.</p>
+<label>Phone and OS version (type it in, browsers hide the real one)<input type="text" id="device" placeholder="iPhone 13 Pro, iOS ..."></label>
+<ol>
+<li><a href="/import?source=shortcut">iPhone Shortcut and Paste</a></li>
+<li><a href="/vision">Face detection, telemetry blocked</a></li>
+<li><a href="/modnet">Background removal (MODNet)</a></li>
+<li>Android share: install this site from the Chrome menu, then share a photo to it from Gallery.</li>
+</ol>
+<h2>Results</h2><p id="previous" class="warn"></p>
+<button id="copy" class="plain">Copy results</button> <button id="clear" class="plain">Clear</button>
+<pre id="log" aria-live="polite"></pre>
+</body></html>

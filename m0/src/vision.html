@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Face detection test</title><link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png">
+<script type="module" src="/vision.js"></script></head><body>
+<h1>Face detection test</h1>
+<label>Library <select id="lib"><option value="0.10.35">0.10.35 (no telemetry endpoint found)</option><option value="1.5.0">1.5.0 (has telemetry)</option></select></label>
+<label>Runs on <select id="delegate"><option>CPU</option><option>GPU</option></select></label>
+<label>Photo<br><input type="file" id="file" accept="image/*"></label>
+<p>Green lines should sit on the eyes and chin.</p>
+<canvas id="view"></canvas>
+<p><a href="/">All tests</a></p>
+<h2>Results</h2><p id="previous" class="warn"></p>
+<button id="copy" class="plain">Copy results</button> <button id="clear" class="plain">Clear</button>
+<pre id="log" aria-live="polite"></pre>
+</body></html>

@@ -1,0 +1,41 @@
+# M0 findings
+
+**No phone has been tested yet.** Everything under "Desktop" ran in Chromium on a Linux machine and says nothing about phones.
+
+## Desktop results, 29 December 2026
+
+| Item | Result |
+|---|---|
+| Paste button | Reads a clipboard image |
+| 48 MP JPEG with sideways EXIF | Rotated correctly, scaled to 12 MP |
+| Share target | Works online and with the server off. No POST reached the server while the service worker was active |
+| MediaPipe 0.10.35, self-hosted | Works. No telemetry attempt seen |
+| MediaPipe 1.5.0, self-hosted | Works. Tries to reach `odml.pa.googleapis.com`, CSP blocks it |
+| MODNet, WASM, one thread | About 1.5 s per run for all three sizes |
+| MODNet quality, one photo | Quantised (6.6 MB) erased part of the torso. Half precision (13 MB) and full (25.9 MB) looked clean |
+
+## Phones
+
+| Phone | OS version | 1 Shortcut + Paste | 2 Face detection | 3 MODNet | 4 Share target |
+|---|---|---|---|---|---|
+| iPhone 13 Pro | ? | untested | untested | untested | n/a |
+| Galaxy Note 20 | ? | n/a | untested | optional | untested |
+| Galaxy A (1), model? | ? | n/a | untested | optional | untested |
+| Galaxy A (2), model? | ? | n/a | untested | optional | untested |
+| Honor, model? | ? | n/a | untested | optional | untested |
+
+Type the phone and OS version on the first page, run the tests, tap **Copy results**, and send the text over.
+
+### What to run
+
+**1. Shortcut and Paste (iPhone).** Set up [the Shortcut](iphone-shortcut.md), then share: a normal HEIC photo, a Live Photo, and a 48 MP or larger photo. The 13 Pro's camera only takes 12 MP, so send one across from an Android phone that shoots 48 MP or more, as a file so it isn't shrunk. For each, compare the logged size with the size Photos shows. Also note the number of taps and whether Safari or the installed app opens.
+
+**2. Face detection.** Use 0.10.35 on CPU, then GPU. Check the green lines sit on the eyes and chin, and wait over a minute for any "BLOCKED" line. Repeat with 1.5.0.
+
+**3. MODNet (iPhone matters most).** Run half precision with 5 repeats on a normal 12 MP portrait. Look closely at the hair on blue using "actual size". Try the other two sizes. If the page reloads or dies, reopen it: it records that.
+
+**4. Share target (Android).** In Chrome, open the site, choose **Install app** (not just a shortcut), then share a photo to it from Gallery. Repeat in airplane mode. Try sharing two photos. On the Honor, first check whether it has Google Play: without it, Chrome may not be able to install the app in a way that appears in the share menu.
+
+## Recommendations
+
+None yet. They need the phone results.
