@@ -2,7 +2,7 @@
 
 ID and passport photos, made on your device. Free, no account, no upload.
 
-Work in progress: this is the first usable version (M1). See [PRD.md](PRD.md) for the plan.
+Work in progress: ID photos, print sheets, file compression and signatures work. Background changes come next. See [PRD.md](PRD.md) for the plan.
 
 ```bash
 npm ci
