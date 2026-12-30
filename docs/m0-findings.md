@@ -67,4 +67,4 @@ Type the phone and OS version on the first page, run the tests, tap **Copy resul
 - MediaPipe: continue with 0.10.35 pinned and the CSP block kept.
 - Android share target: continue.
 
-The owner still has to give the go-ahead for M1.
+The owner gave the go-ahead for M1 on 30 December 2026. Shortcut resolution, iPhone timings and OS versions were still not recorded.

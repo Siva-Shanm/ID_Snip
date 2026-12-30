@@ -1,3 +1,7 @@
 node_modules/
 dist/
 .models-cache/
+public/vendor/
+public/models/
+test-results/
+playwright-report/

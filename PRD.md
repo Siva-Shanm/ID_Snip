@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M0 tests work on Windows, iOS and Android per the owner. Phone logs and M1 go-ahead pending |
+| **Status** | M1 built and tested on desktop browsers. Phone tests pending |
 | **Date** | 29 December 2026 |
 | **Audience** | Claude Code, which will build this and keep discussing it with the owner |
 | **Name** | IDSnip (working title, may change) |
@@ -143,7 +143,7 @@ These override everything else in this document. Don't break one without the own
 | F7 | Editing tools | Must | M1 |
 | F8 | Export to JPG, PNG, WebP, PDF | Must | M1, M2 |
 | F9 | Metadata removal | Must | M1 |
-| F10 | Compression: lossless, visually lossless, target size | Must | M2 |
+| F10 | Compression: target size for JPG presets in M1. Lossless, visually lossless and the compress flow in M2 | Must | M1, M2 |
 | F11 | Print sheet | Must | M2 |
 | F12 | Signature resizer | Must | M2 |
 | F13 | Pre-export checks | Must | M2 |
@@ -240,11 +240,12 @@ Add photo of a signature on paper, crop, clean up, choose size and KB limit, exp
 - Presets live in one typed data file, not scattered through components.
 - Every preset shows its source link and last-checked date in the UI.
 - `verified` applies per field. Unverified fields are labelled in the preset details.
+- `official-unopened` marks facts from an official page we couldn't open ourselves to confirm. Today that covers the Kuwait government and PACI pages, which refused automated access.
 - Before each release, reopen the official sources and update the dates.
 - Adding a country must need only data, no new code.
 
 ```ts
-type Confidence = 'official' | 'third-party' | 'our-default';
+type Confidence = 'official' | 'official-unopened' | 'third-party' | 'our-default';
 
 interface Sourced<T> {
   value: T;
@@ -396,6 +397,8 @@ Starting values [TUNE]: India target 0.82, top margin 0.07. Kuwait target 0.75, 
 - For official presets, show one short note the first time a colour or background change is made. Don't nag on every slider.
 
 **Render order:** decode and orient → downscale to working size → rotate and flip → light and colour → person mask → background → coat → crop and resize → sharpen → encode.
+
+As built in M1, crop and resize come before light and colour. The preview works on a reduced copy too, so both do the same thing, and a phone never has to colour 12 million pixels.
 
 ### 8.3 Pre-export checks (F13)
 
@@ -665,7 +668,7 @@ interface EditState {
     flipX: boolean;
     crop: { cx: number; cy: number; height: number }; // normalised to source
   };
-  head?: { crownY: number; chinY: number; midX: number; source: 'auto' | 'manual' };
+  head?: { crown: Point; chin: Point; source: 'auto' | 'manual' }; // points, so they survive rotation
   adjust: {
     exposure: number; brightness: number; contrast: number;
     temperature: number; tint: number; saturation: number;
@@ -861,7 +864,7 @@ Use licence-clean photos with a range of skin tones, hair types, head coverings,
 | Item | Licence | Decision |
 |---|---|---|
 | jSquash packages, MODNet | Apache-2.0 | Use |
-| MediaPipe `tasks-vision` | Apache-2.0 | Use with telemetry blocked. Check each **model file's** licence separately [VERIFY] |
+| MediaPipe `tasks-vision` | Apache-2.0 | Use 0.10.35, with telemetry blocked. The three Face Landmarker model cards all say Apache-2.0 (read 30 December 2026). Check any other model file separately [VERIFY] |
 | `onnxruntime-web`, React, Vite, Zustand, `pdf-lib` | MIT | Use |
 | `libheif-js`, `heic-to` | LGPL-3.0 | Use as a separate, unmodified, lazy-loaded file with notices |
 | `@imgly/background-removal` | AGPL-3.0 | **Don't use** |
@@ -887,7 +890,7 @@ Small throwaway tests, deployed to a real HTTPS address.
 
 ### M1: Usable core
 
-Import, Android share, iPhone route, presets, custom size, crop and guides, editing, JPG and PNG export, metadata removal, offline core, install.
+Import, Android share, iPhone route, presets, custom size, crop and guides, editing, JPG and PNG export, target-size search for JPG, metadata removal, offline core, install. The crown is estimated from the face and can be dragged; the mask that could find it comes later.
 
 **Done when:** all three presets export correct files on a real phone in airplane mode.
 
@@ -953,6 +956,10 @@ README should cover: what it does, a live demo, screenshots, how the KB targetin
 | English only for now | Owner's choice | Arabic in v1. Still use logical CSS properties and keep text in one file so it's easier later |
 | Host on Cloudflare Pages | Supports the custom security headers | GitHub Pages |
 | Accept Cloudflare's `NEL` error reports | Can't be turned off, no photo data, and the host already sees every visit | Moving to GitHub Pages and losing custom headers |
+| Target-size search moved into M1 | The India export can't promise 200 KB without it | Waiting for M2 |
+| Estimated, draggable crown in M1 | Face models stop at the forehead | Adding a 16 MB mask model to M1 |
+| MediaPipe pinned to 0.10.35 | Last stable version found without the telemetry endpoint | 1.x with only the CSP block |
+| Search the photo in sections if no face is found | The model misses heads under roughly a quarter of the picture | Asking people to stand closer |
 | Name: IDSnip, for now | Owner's choice | Deadpan, Sit Still, Unsmile, Straightface and others were discussed |
 
 ---

@@ -2,9 +2,9 @@
 
 Free, on-device ID photo PWA. Read [PRD.md](PRD.md) before working. Section 0 covers how to work with the owner.
 
-**Current milestone: M0** (prove the risky parts). The owner reports everything works on Windows, iOS and Android. Phone logs are still missing, see `docs/m0-findings.md`. Don't start M1 without a go-ahead.
+**Current milestone: M1** (usable core). Built and tested on desktop browsers, waiting for the owner's phone test. Don't start M2 without a go-ahead.
 
-Live M0 test site: https://id-snip.pages.dev (Cloudflare Pages, redeploys on every push).
+https://id-snip.pages.dev is Cloudflare Pages and redeploys on every push. It serves the old M0 test pages while its "Root directory" setting is `m0`. For the real app that setting must be empty.
 
 ## Hard constraints (PRD section 3; don't break without the owner agreeing)
 
@@ -19,11 +19,20 @@ Live M0 test site: https://id-snip.pages.dev (Cloudflare Pages, redeploys on eve
 9. English only in v1.
 10. Doesn't look AI-made (PRD section 10).
 
-## Commands (run in `m0/`)
+## Commands
 
-- `npm ci` then `npm run build`: assembles `dist/`, downloads hash-checked models
-- `npm run serve`: serves `dist/` at http://localhost:8788 with Cloudflare-like headers
-- `npm test`: end-to-end checks in desktop Chromium; build first. Needs Playwright available.
+- `npm ci`, then `npm run dev`
+- `npm run build`: fetches hash-checked models, type-checks, builds `dist/`, checks file sizes
+- `npm run preview`: serves `dist/` at http://localhost:4173 with Cloudflare-like headers
+- `npm test`: unit tests. `npm run test:e2e -- --project chromium-phone`: browser tests, build first
+- GitHub Actions runs the browser tests in Chromium, Firefox and WebKit on every push
+
+## Where things are
+
+- `src/engine/`: pure image code, no React. `src/workers/`: runs it off the main thread
+- `src/presets/presets.ts`: the photo rules. `src/config/thresholds.ts`: every [TUNE] number
+- `src/ui/text.ts`: every sentence the app shows
+- `models/manifest.json`: large files, their hashes and licences
 
 ## Rules that are easy to forget
 
@@ -31,4 +40,4 @@ Live M0 test site: https://id-snip.pages.dev (Cloudflare Pages, redeploys on eve
 - One milestone at a time. Stop and wait for a go-ahead.
 - When a decision changes, update the PRD and its decision log in the same commit.
 - The repo is public: never commit photos of friends or family.
-- `m0/` is throwaway. Don't build the real app on top of it.
+- `m0/` is throwaway. Delete it once the site has switched to the real app.

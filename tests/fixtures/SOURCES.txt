@@ -1,0 +1,3 @@
+astronaut.png: NASA portrait of Eileen Collins, public domain, taken from the scikit-image package.
+astronaut.heic, sideways-gps.jpg, two-faces.jpg: made from astronaut.png. The GPS position is invented.
+display-p3.png: a flat (200, 100, 80) with a hand-made Display P3 profile. In sRGB that is (215, 93, 73).

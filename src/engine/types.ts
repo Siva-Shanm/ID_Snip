@@ -1,0 +1,32 @@
+export interface Size { width: number; height: number }
+export interface Point { x: number; y: number }
+
+export interface Geometry {
+  rotateQuarter: 0 | 1 | 2 | 3;
+  /** Clockwise, before any flip. */
+  straightenDeg: number;
+  flipX: boolean;
+  /** Centre and height of the crop, normalised to the source. The crop turns about its centre. */
+  crop: { cx: number; cy: number; height: number };
+}
+/** Crown and chin as normalised source points, so they survive rotation. */
+export interface Head { crown: Point; chin: Point; source: 'auto' | 'manual' }
+
+/** All values run from -100 to 100, except sharpen: 0 to 100. */
+export interface Adjust {
+  exposure: number; brightness: number; contrast: number;
+  temperature: number; tint: number; saturation: number;
+  shadows: number; highlights: number; sharpen: number;
+}
+export const NO_ADJUST: Adjust = {
+  exposure: 0, brightness: 0, contrast: 0, temperature: 0, tint: 0, saturation: 0, shadows: 0, highlights: 0, sharpen: 0,
+};
+export interface EditState { geometry: Geometry; head?: Head; adjust: Adjust }
+
+/** Landmarks normalised to the source. `eyes` go left to right as seen in an upright photo. */
+export interface Face {
+  eyes: [Point, Point]; chin: Point; forehead: Point;
+  box: { x: number; y: number; width: number; height: number };
+}
+export interface HeadTarget { headHeight: number; topMargin: number }
+export type ImageFormat = 'jpg' | 'png';
