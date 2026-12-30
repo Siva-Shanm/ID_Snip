@@ -183,6 +183,17 @@ test('dragging moves the photo with the pointer', async ({ page, site }) => {
   await expect.poll(async () => Math.round((await chin.boundingBox())!.y - was.y)).toBe(-20);
 });
 
+test('finds the face on the page when the worker can’t', async ({ page, site }) => {
+  await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage as (...a: unknown[]) => void;
+    Worker.prototype.postMessage = function (this: Worker, m: { path?: string[] }, ...rest: unknown[]) {
+      send.call(this, m.path?.[0] === 'findFaces' ? { ...m, path: ['missing'] } : m, ...rest);
+    };
+  });
+  await open(page, site, 'Kuwait passport', face);
+  await expect(headLine(page)).toContainText('75%', { timeout: 25_000 });
+});
+
 test('face finder download can fail and be retried', async ({ page, site, browserName }) => {
   test.skip(browserName !== 'chromium', 'needs routing inside service workers');
   await page.context().route('**/models/**', (r) => r.fulfill({ status: 200, body: 'broken' }));

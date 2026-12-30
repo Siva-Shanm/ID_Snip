@@ -39,7 +39,7 @@ export const text = {
     stage: 'Photo. Drag to move. Arrow keys move it, plus and minus zoom.', auto: 'Reset to auto', centre: 'Centre photo',
     zoomIn: 'Zoom in', zoomOut: 'Zoom out', straighten: 'Straighten', turn: 'Rotate 90°', flip: 'Flip',
     flipNote: 'Flipped photos show a mirror image. For ID use, keep it the right way round.',
-    crownAuto: 'Top of head (approx.)', crown: 'Top of head', chin: 'Chin', mark: 'Mark the head myself', refit: 'Fit head to guides',
+    crownAuto: 'Top of head, approximate', crownAutoShort: 'Top (guess)', crown: 'Top of head', crownShort: 'Top', chin: 'Chin', mark: 'Mark the head myself', refit: 'Fit head to guides',
     crownHelp: 'The top line is a guess. Drag it to the top of the hair or head covering.',
     head: (pct: number, min: number, max: number) => `Head is ${pct}% of the photo. ${pct < min ? `Needs ${min}–${max}%: zoom in.` : pct > max ? `Needs ${min}–${max}%: zoom out.` : `Fits ${min}–${max}%.`}`,
     blank: 'The frame goes past the edge of the photo. Zoom in or move the photo. If the head no longer fits, the photo was taken too close.',

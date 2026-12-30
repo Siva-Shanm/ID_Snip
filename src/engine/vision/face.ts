@@ -8,14 +8,17 @@ export interface FaceFinder { find(photo: CanvasImageSource, src: Size): Face[] 
 const BASE = '/vendor/mediapipe-0.10.35';
 let attempt = 0;
 
-/** Runs in a module worker. Every path is ours, so the library never reaches for its default CDN. */
+/** Works in a worker or on the page. Every path is ours, so the library never reaches for its default CDN. */
 export async function createFaceFinder(): Promise<FaceFinder> {
-  // The library's loader only works the first time it's evaluated, so a retry needs a new address.
+  // Browsers remember a failed import, so a retry needs a new address.
   const again = attempt++ ? `?try=${attempt}` : '';
-  const url = `${BASE}/vision_bundle.mjs${again}`;
-  const vision = (await import(/* @vite-ignore */ url)) as typeof import('@mediapipe/tasks-vision');
+  const load = (file: string) => import(/* @vite-ignore */ `${BASE}/${file}${again}`);
+  const vision = (await load('vision_bundle.mjs')) as typeof import('@mediapipe/tasks-vision');
+  // The library uses this factory once and then forgets it. Setting it ourselves lets the same
+  // file work on the page too, where the library would load it as a classic script and fail.
+  (globalThis as { ModuleFactory?: unknown }).ModuleFactory = ((await load('vision_wasm_module_internal.js')) as { default: unknown }).default;
   const landmarker: FaceLandmarker = await vision.FaceLandmarker.createFromOptions(
-    { wasmLoaderPath: `${BASE}/vision_wasm_module_internal.js${again}`, wasmBinaryPath: `${BASE}/vision_wasm_module_internal.wasm` },
+    { wasmLoaderPath: '', wasmBinaryPath: `${BASE}/vision_wasm_module_internal.wasm` },
     { baseOptions: { modelAssetPath: '/models/face_landmarker-float16-1.task', delegate: 'CPU' }, runningMode: 'IMAGE', numFaces: 6 },
   );
   const look = (photo: CanvasImageSource, area: Area): Face[] => {
@@ -29,7 +32,7 @@ export async function createFaceFinder(): Promise<FaceFinder> {
   };
   return {
     find(photo, src) {
-      let faces = look(photo, { x: 0, y: 0, ...src });
+      let faces = look(photo, { x: 0, y: 0, width: src.width, height: src.height });
       // The model misses faces that are small in the picture, so look again in sections.
       for (const share of FACE_SECTIONS) {
         if (faces.length) break;

@@ -212,7 +212,10 @@ function HeadLine({ which, head, frame: f, toFrame }: { which: 'crown' | 'chin';
     const clamped = which === 'crown' ? Math.min(y, other - 0.05) : Math.max(y, other + 0.05);
     change({ head: { ...head, source: 'manual', [which]: frameToSource(g, photo, aspect, { x: at.x, y: Math.min(1.2, Math.max(-0.2, clamped)) }) } }, which);
   };
-  const label = which === 'chin' ? text.crop.chin : head.source === 'auto' ? text.crop.crownAuto : text.crop.crown;
+  const c = text.crop, auto = head.source === 'auto';
+  const label = which === 'chin' ? c.chin : auto ? c.crownAuto : c.crown;
+  // Short, so it doesn't cover the hair it has to line up with.
+  const shown = which === 'chin' ? c.chin : auto ? c.crownAutoShort : c.crownShort;
   if (at.y < -0.06 || at.y > 1.06) return null;
   return (
     <div className={css.headLine} style={{ top: f.y + at.y * f.h, left: f.x, width: f.w }}>
@@ -221,7 +224,7 @@ function HeadLine({ which, head, frame: f, toFrame }: { which: 'crown' | 'chin';
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); grab.current = toFrame(e).y - at.y; }}
         onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) moveTo(toFrame(e).y - grab.current); }}
         onKeyDown={(e) => { const d = { ArrowUp: -0.005, ArrowDown: 0.005 }[e.key]; if (d) { e.preventDefault(); moveTo(at.y + d); } }}>
-        <span>{label}</span>
+        <span>{shown}</span>
       </div>
     </div>
   );

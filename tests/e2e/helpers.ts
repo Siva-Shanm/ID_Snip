@@ -14,6 +14,7 @@ export const test = base.extend<{ site: Site }>({
     const outside: string[] = [], errors: string[] = [];
     context.on('request', (r) => { if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).origin !== site.url) outside.push(r.url()); });
     context.on('console', (m) => { if (/Content Security Policy|Content-Security-Policy/i.test(m.text())) outside.push(m.text()); });
+    context.on('console', (m) => { if (/^Face finder failed/.test(m.text())) console.log(m.text().slice(0, 600)); });
     context.on('weberror', (e) => errors.push(e.error().message));
     await use(site);
     await site.stop();
