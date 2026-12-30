@@ -18,4 +18,4 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npx playwright install --with-deps ${{ matrix.project == 'firefox' && 'firefox' || matrix.project == 'webkit-phone' && 'webkit' || 'chromium' }}
-      - run: npm run test:e2e -- --project ${{ matrix.project }}
+      - run: xvfb-run -a npm run test:e2e -- --project ${{ matrix.project }}
