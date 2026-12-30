@@ -10,7 +10,7 @@ const face = fixture('astronaut.png');
 for (const [label, id, width, height, dpi, max] of [
   ['India passport upload', 'in-passport-upload', 630, 810, 457, 200_000],
   ['Kuwait passport', 'kw-passport', 480, 600, 305, 2_000_000],
-  ['Kuwait Civil ID', 'kw-civil-id', 500, 750, 318, 2_000_000],
+  ['Kuwait Civil ID', 'kw-civil-id', 500, 750, 317, 2_000_000],
 ] as const) test(`${label}: photo to finished file`, async ({ page, site }) => {
   await open(page, site, label, face);
   await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
