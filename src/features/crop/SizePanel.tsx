@@ -1,13 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { alignedEdit, aspectOf, change, pickFace, targetOf, useApp } from '../../app/store';
-import { MAX_STRAIGHTEN } from '../../config/thresholds';
-import { enlargement, fitCentred, fitHead, frameToSource, hasBlank, headRatio, zoom } from '../../engine/geometry/crop';
+import { outputFor } from '../../presets/presets';
+import { MAX_ENLARGE, MAX_STRAIGHTEN } from '../../config/thresholds';
+import { enlargement, fitCentred, fitHead, frameToSource, headRatio, zoom } from '../../engine/geometry/crop';
+import { blankShows } from '../../engine/checks/checks';
 import type { Face, Geometry } from '../../engine/types';
-import { packBytes } from '../../storage/packs';
+import { isPackReady, packBytes } from '../../storage/packs';
 import { formatBytes } from '../../engine/geometry/units';
 import { Heading, Tool, Tools } from '../../ui/controls';
 import { text } from '../../ui/text';
 import { findFaces } from '../import/importPhoto';
+import { findCrownNow } from '../backdrop/cutout';
 import css from './Editor.module.css';
 
 function FaceStatusLine() {
@@ -36,9 +39,10 @@ function FaceThumb({ face: { box } }: { face: Face }) {
 }
 
 export function SizePanel() {
-  const { edit, photo: p, preset: pr, faces } = useApp();
+  const { edit, photo: p, preset: pr, faces, cutting } = useApp(), [ready, setReady] = useState(false);
+  useEffect(() => { void isPackReady('cutout').then(setReady, () => undefined); }, []);
   const photo = p!, preset = pr!, g = edit.geometry, aspect = aspectOf(preset), t = text.crop;
-  const { min, max } = preset.headHeightRatio.value;
+  const { min, max } = preset.headHeightRatio.value, bigger = enlargement(g, photo, outputFor(preset, g.crop.height * photo.height).out);
   const set = (geometry: Geometry, key: string) => change({ geometry }, key);
   const pct = edit.head && Math.round(headRatio(g, photo, aspect, edit.head) * 100);
   // A flip reverses which way a turn looks, so these undo that for the person.
@@ -56,7 +60,7 @@ export function SizePanel() {
       <Heading title={t.title} how={edit.head ? t.how : undefined} />
       <div role="status" className="stack">
         <FaceStatusLine />
-        {hasBlank(g, photo, aspect) && <p className="notice">{t.blank}</p>}
+        {blankShows(edit, photo, aspect) && <p className="notice">{t.blank}</p>}
         {pct !== undefined && <p className={pct < min * 100 || pct > max * 100 ? 'warning' : undefined}>{t.head(pct, min * 100, max * 100)}</p>}
       </div>
       <Tools>
@@ -66,11 +70,12 @@ export function SizePanel() {
         <Tool icon="flip" label={t.flip} aria-pressed={g.flipX} onClick={() => set({ ...g, flipX: !g.flipX }, `flip${Date.now()}`)} />
         <Tool icon="auto" label={faces.length ? t.auto : t.centre} long={faces.length ? t.autoLabel : t.centreLabel} onClick={() => change(alignedEdit(), `auto${Date.now()}`)} />
       </Tools>
-      {edit.head?.source === 'auto' && <p className="muted small">{t.crownHelp}</p>}
+      {edit.head?.source === 'auto' && <div><p className="muted small">{t.crownHelp}</p>{faces.length > 0 && <button className="link" disabled={cutting.is === 'working' || cutting.is === 'downloading'} onClick={findCrownNow}>{t.findTop(ready ? undefined : `${Math.round(packBytes('cutout') / 1e6)} MB`)}</button>}</div>}
+      {edit.head?.source === 'measured' && <p className="muted small">{t.crownFound}</p>}
       {edit.head
         ? <button className="secondary" onClick={() => set(fitHead(g, photo, edit.head!, targetOf(preset)), 'refit')}>{t.refit}</button>
         : <button className="secondary" onClick={mark}>{t.mark}</button>}
-      {enlargement(g, photo, preset.outputPx.value) > 1.01 && <p className="notice">{t.soft}</p>}
+      {bigger > MAX_ENLARGE ? <p className="notice">{t.soft(Math.round(bigger * 100))}</p> : bigger > 1.01 && <p className="muted small">{t.enlarged(Math.round(bigger * 100))}</p>}
       {g.flipX && preset.isOfficialDocument && <p className="notice" role="status">{t.flipNote}</p>}
       <label className={css.slider}><span>{t.straighten}</span><span className={css.value} aria-hidden="true">{(way * g.straightenDeg).toFixed(1)}°</span>
         <input type="range" min={-MAX_STRAIGHTEN} max={MAX_STRAIGHTEN} step={0.1} value={way * g.straightenDeg} onChange={(e) => set({ ...g, straightenDeg: way * Number(e.target.value) }, 'straighten')} />

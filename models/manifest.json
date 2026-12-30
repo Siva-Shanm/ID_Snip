@@ -37,6 +37,35 @@
         }
       ]
     },
+    "cutout": {
+      "version": "1.31.1-1",
+      "files": [
+        {
+          "url": "/vendor/onnxruntime-web-1.31.1/ort.wasm.bundle.min.mjs",
+          "bytes": 77024,
+          "sha256": "51bd7168175767324ab0acfcfc4ca94a096a3826e3ebac9ccc4f195eb865f8dd",
+          "source": "npm:onnxruntime-web/dist/ort.wasm.bundle.min.mjs",
+          "version": "1.31.1",
+          "licence": "MIT"
+        },
+        {
+          "url": "/vendor/onnxruntime-web-1.31.1/ort-wasm-simd-threaded.wasm",
+          "bytes": 14848852,
+          "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
+          "source": "npm:onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+          "version": "1.31.1",
+          "licence": "MIT"
+        },
+        {
+          "url": "/models/modnet-fp16-1.onnx",
+          "bytes": 12984781,
+          "sha256": "25f165da9bfd30830a575f1f0490f1acd995975cb349bc02f3d79332e1fe5cf6",
+          "source": "https://huggingface.co/Xenova/modnet/resolve/fa2fa546052fba4c08921230a26cc69a333fca12/onnx/model_fp16.onnx",
+          "version": "fa2fa546 (half precision)",
+          "licence": "Apache-2.0"
+        }
+      ]
+    },
     "heic": {
       "version": "1.6.7",
       "files": [

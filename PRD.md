@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M2 built and tested on desktop browsers. Phone tests and a ruler check of a printed sheet are pending |
+| **Status** | M3 built and tested on desktop browsers. Still pending: the owner's phone tests of M2 and M3, a ruler check of a printed sheet, and the owner's verdict on at least 10 cutouts |
 | **Date** | 29 December 2026 |
 | **Audience** | Claude Code, which will build this and keep discussing it with the owner |
 | **Name** | IDSnip (working title, may change) |
@@ -208,7 +208,8 @@ Add photo of a signature on paper, crop, clean up, choose size and KB limit, exp
 | **id** | `kw-passport` | `kw-civil-id` | `in-passport-upload` |
 | **Physical size** | 40 × 50 mm | 40 × 60 mm | None official for the upload. Ratio matches 35 × 45 mm |
 | **Output pixels** | 800 × 1000 (our choice) | 600 × 900 (our choice) | **630 × 810 exactly** |
-| **DPI tag** | 508 | 381 | 457 |
+| **Fewest pixels, for small photos** | 480 × 600 (our choice, just over 300 DPI) | 500 × 750 (unofficial source) | Same, it's fixed |
+| **DPI tag** | 508, less for small photos | 381, less for small photos | 457 |
 | **Background** | Blue | Blue | White |
 | **Max file size** | None found. Default to 2 MB | 2 MB | Use **200 KB** (see 6.2) |
 | **Formats** | None found. Default to JPG | JPG, JPEG, PNG, PDF | JPG |
@@ -357,6 +358,7 @@ Use `navigator.share({ files })` when `navigator.canShare` allows it, so iPhone 
 **Measurements needed:** eye positions, chin, and crown (top of hair).
 
 - Eyes and chin come from face landmarks.
+- As built in M3: once the person is cut out, the app walks up from the forehead to where the hair or head covering ends, and refits the photo if nobody has adjusted it yet. That happens by itself if the background pack is saved, or on devices that surely aren't on mobile data. Otherwise there's a button with the download size.
 - Landmark models do not mark the top of the hair. Get the crown from the person or hair mask when available. Otherwise estimate it from face height and label the line as approximate. The user can always drag it.
 
 **Auto-align:**
@@ -376,7 +378,7 @@ Starting values [TUNE]: India target 0.82, top margin 0.07. Kuwait target 0.75, 
 - Guides show the crown range, chin range and centre line. The current head percentage is shown as text too, never colour alone.
 - *Reset to auto* button.
 - Works by hand if no face is found. If several faces are found, let the user pick one.
-- If the crop goes past the photo's edge: fill with the background colour when a background replacement is active. Otherwise say the photo was taken too close and prevent export of blank areas.
+- If the crop goes past the photo's edge: fill with the background colour when a background replacement is active. Otherwise say part of the frame is empty and list it as not matching the rules. Export still works.
 - Never stretch the image. One of the India instruction PDFs tells people to turn off aspect ratio when resizing. Don't copy that.
 
 ### 8.2 Editing (F7)
@@ -395,7 +397,7 @@ Starting values [TUNE]: India target 0.82, top margin 0.07. Kuwait target 0.75, 
 
 - Editing is **non-destructive**: store parameters, and render from the original each time.
 - Preview on a reduced copy, export from the full working image, using the same code for both.
-- For official presets, show one short note the first time a colour or background change is made. Don't nag on every slider.
+- For official presets, say that some offices don't accept edited photos. Don't nag on every slider.
 
 **Render order:** decode and orient → downscale to working size → rotate and flip → light and colour → person mask → background → coat → crop and resize → sharpen → encode.
 
@@ -403,23 +405,27 @@ As built in M1, crop and resize come before light and colour. The preview works 
 
 ### 8.3 Pre-export checks (F13)
 
-Results are **OK**, **Worth checking** or **Couldn't check**. Never "pass", "fail" or "compliant".
+Results are **OK**, **Doesn't match**, **Worth checking** or **Couldn't check**. Never "pass", "fail" or "compliant".
+
+**Doesn't match** is for limits we have a source for and can measure: head size, background, empty space, file type, KB. Everything else is our own hint, so it's only **Worth checking**.
 
 | Check | Method |
 |---|---|
-| Resolution | Crop region is smaller than the output, so it would be enlarged |
+| Resolution | Enlarged to more than 200%. Below that it's stated as a fact, not a warning |
 | Head size | Head height against the preset range |
 | Head tilt or turn | Eye-line angle and face transformation from landmarks |
 | Centring | Face midline against the frame centre |
 | Eyes closed, mouth open, smile | Face expression scores |
 | Blur | Variance of the Laplacian over the face area |
 | Lighting | Uneven left/right brightness, clipped highlights or shadows |
-| Background | Colour distance and evenness outside the person |
+| Background | Colour distance and evenness beside the head, skipping hair and shoulders when the person is cut out |
+| Outline | Share of the cut edge that nearly matches the new background |
 | Alterations | Lists background change, coat or flip if used on an official preset |
 | File limits | Exact pixels, format and bytes, measured on the **actual output file** |
 
 - Each warning says what's wrong and what to do about it.
-- Warnings never block export. The only hard blocks are blank areas in the crop and a file limit that can't be met, and the second can be overridden.
+- **Nothing blocks export.** What doesn't match is repeated on every tab, in the Check list, above the Download button, once more in a dialog when it's pressed, and after saving. The print sheet does the same.
+- One button puts right what it can: position, level, flip and background.
 - Glasses, age of the photo and head coverings can't be checked reliably. Show these as a short reminder list from the preset notes.
 - All thresholds are [TUNE] and live in one file.
 
@@ -505,14 +511,18 @@ For the India preset, whose official upload is digital only, print at 35 × 45 m
 One tool. Remove the background, then choose what goes behind.
 
 - Choices: white, blue, custom colour, transparent. Solid colours only.
-- Transparent is only available for PNG and lossless or lossy WebP. If the user switches to JPG, ask for a colour.
+- Transparent is only available for PNG and lossless or lossy WebP. If the user picks JPG, fill it with the preset's colour, say so, and offer PNG.
 - Edge touch-up: keep and erase brushes, size, softness, zoom, and undo.
 - Edge feather and shift sliders.
+- As built in M3: the model sees only the area around the head, at about 512 px on the short side. It runs in its own worker, which is closed after each photo to free memory. Cancel closes it early.
+- As built in M3: the wall's colour is estimated around each soft edge and taken out (a fast version of blur-fusion foreground estimation). A colour-guided filter was tried too and left specks, so it isn't used.
+- As built in M3: if the crop moves past what was cut out, it cuts again by itself.
+- If the page died during a cutout, it doesn't start by itself next time.
 - **Remove colour spill:** a photo taken against a green wall leaves green edges in hair. Correct edge colours before compositing.
 - Runs in a Web Worker with progress and Cancel.
 - Target time: under 5 s on a mid-range phone, under 2 s on a laptop [TUNE].
 
-**Warning for official presets**, shown once per photo and again in the checks:
+**Warning for official presets**, shown on the Background tab and again in the checks. The app never changes the background without a tap:
 
 > **Some passport offices don't accept edited photos.** A plain wall in the right colour is always safer. If you change the background, check the rules for your application first.
 
@@ -584,7 +594,7 @@ The core app must load fast. Heavy parts load only when needed, then stay cached
 |---|---|---|---|
 | Core | UI, crop, edit, codecs, print, signature | Goal: under 2 MB compressed | First visit |
 | Face | MediaPipe runtime and landmarker | 11.2 MB (0.10.35) + 3.8 MB | First ID photo |
-| Background | ONNX runtime (WASM-only build) and MODNet | 14.8 MB + model | First background change |
+| Background | ONNX runtime (WASM-only build) and MODNet at half precision | 14.9 MB + 13 MB | First background change, or finding the top of the head |
 | Coat | Multiclass segmenter and coat images | about 16 MB + images | First coat use |
 | HEIC | Decoder | Measure it | First HEIC file, if needed |
 
@@ -595,6 +605,8 @@ The core app must load fast. Heavy parts load only when needed, then stay cached
 - Self-host all models and WebAssembly files. Save each file's source URL, version, licence and SHA-256 in `models/manifest.json`.
 
 **M3 comparison:** before committing to two runtimes, test whether the multiclass segmenter alone gives acceptable edges. If so, drop MODNet and the ONNX runtime. It works at 256 × 256, so rough hair edges are expected. BiRefNet (MIT) is a higher-quality option but probably too heavy for phones.
+
+**Result, 30 December 2026:** tried on 18 portraits with long, curly, short and grey hair, a hijab, and different skin tones, mostly public-domain NASA photos. The segmenter left faint pieces of flags and emblems and thinned some clothing. MODNet was cleaner and kept curls and long hair, so it stays.
 
 ### 9.3 Structure
 
@@ -672,14 +684,13 @@ interface EditState {
     flipX: boolean;
     crop: { cx: number; cy: number; height: number }; // normalised to source
   };
-  head?: { crown: Point; chin: Point; source: 'auto' | 'manual' }; // points, so they survive rotation
+  head?: { crown: Point; chin: Point; source: 'auto' | 'measured' | 'manual' }; // points, so they survive rotation
   adjust: {
     exposure: number; brightness: number; contrast: number;
     temperature: number; tint: number; saturation: number;
     shadows: number; highlights: number; sharpen: number;
   };
-  background: { mode: 'original' | 'colour' | 'transparent'; hex?: string; feather: number; shift: number };
-  maskStrokes: MaskStroke[];
+  backdrop?: { colour: string; feather: number; shift: number; strokes: Stroke[] }; // colour is hex or 'clear'
   coat?: { id: string; x: number; y: number; scale: number; rotation: number; widthScale: number };
 }
 ```
@@ -813,7 +824,7 @@ Short, plain, slightly dry. A bit of humour is welcome in low-stakes moments. **
 |---|---|
 | Photo is sideways | Orientation is fixed on import |
 | 48 MP photo on an older iPhone | Downscaled safely, no crash |
-| Photo smaller than the output | Warn, don't upscale silently |
+| Photo smaller than the output | Save fewer pixels where the rules allow it. Where they fix the size, enlarge with a Lanczos filter and always say by how much. Warn above 200%. Never AI upscaling |
 | Several faces | Pick one |
 | Baby lying down, or any age | Manual crop always works. Never guess or display age |
 | Hijab or turban | Crown is the top of the covering. Never flagged as an error by itself. Show the preset's own rule text |
@@ -972,6 +983,11 @@ README should cover: what it does, a live demo, screenshots, how the KB targetin
 | Warn when head size relies on our guessed crown | The number looks exact but isn't until someone checks the line | Showing it as OK |
 | Tabs renamed Light and Save, clearer steps on every screen | Owner asked for clearer instructions after M1 | Adjust and Export |
 | M0 test pages deleted | The site now serves the real app | Keeping them |
+| Warnings repeat in several places but nothing blocks a download | Owner's request, 30 December 2026 | Blocking empty areas, or a single quiet hint |
+| Small photos are saved with fewer pixels when the rules leave that open | Kuwait's pixel sizes are our own choice, so enlarging to reach them only added blur and a warning | Always 800 × 1000 and 600 × 900 |
+| Enlarging up to 200% is stated, not warned about | India fixes 630 × 810, and moderate enlarging looked fine | A warning at 101% |
+| MODNet at half precision, not the multiclass segmenter | Cleaner on 18 portraits | One runtime less, with worse edges |
+| Top of the head measured from the cutout | Removes the guess, and most of the manual work | Always asking people to drag the line |
 | Name: IDSnip, for now | Owner's choice | Deadpan, Sit Still, Unsmile, Straightface and others were discussed |
 
 ---

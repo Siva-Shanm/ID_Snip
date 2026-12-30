@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { readJpeg } from '../../src/engine/metadata/jpeg';
 import { readPng } from '../../src/engine/metadata/png';
-import { add, expect, fixture, headLine, middleColour, open, save, tab, test, workerReady, type Site } from './helpers';
+import { press, add, expect, fixture, headLine, middleColour, open, save, tab, test, workerReady, type Site } from './helpers';
 import { readWebp } from '../../src/engine/metadata/clean';
 import type { Page } from '@playwright/test';
 
@@ -9,8 +9,8 @@ const face = fixture('astronaut.png');
 
 for (const [label, id, width, height, dpi, max] of [
   ['India passport upload', 'in-passport-upload', 630, 810, 457, 200_000],
-  ['Kuwait passport', 'kw-passport', 800, 1000, 508, 2_000_000],
-  ['Kuwait Civil ID', 'kw-civil-id', 600, 900, 381, 2_000_000],
+  ['Kuwait passport', 'kw-passport', 480, 600, 305, 2_000_000],
+  ['Kuwait Civil ID', 'kw-civil-id', 500, 750, 318, 2_000_000],
 ] as const) test(`${label}: photo to finished file`, async ({ page, site }) => {
   await open(page, site, label, face);
   await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
@@ -105,7 +105,7 @@ test('custom size with KB limits, kept for next time', async ({ page, site }) =>
   await expect(page.getByRole('button', { name: /^College ID/ })).toBeVisible();
 });
 
-test('impossible limits are reported, and can be overridden', async ({ page, site }) => {
+test('impossible limits are reported, and the file can still be saved', async ({ page, site }) => {
   await page.goto(site.url);
   await page.getByRole('button', { name: /Another size/ }).click();
   await page.getByLabel('Width').fill('2000'); await page.getByLabel('Height').fill('2000'); await page.getByLabel('Unit').selectOption('px');
@@ -114,7 +114,7 @@ test('impossible limits are reported, and can be overridden', async ({ page, sit
   await add(page, face);
   await tab(page, 'Save');
   await expect(page.getByText('over the 2 KB limit')).toBeVisible({ timeout: 25_000 });
-  const { bytes } = await save(page, 'Save it anyway');
+  const { bytes } = await save(page);
   expect(bytes.length).toBeGreaterThan(2000);
 });
 
@@ -124,7 +124,7 @@ test('unlisted formats need a second tap', async ({ page, site }) => {
   await page.getByRole('radio', { name: 'PNG' }).click();
   await expect(page.getByText('PNG isn’t listed')).toBeVisible();
   await page.getByRole('button', { name: 'Use anyway' }).click();
-  const { name } = await save(page, /Download|Save it anyway/);
+  const { name } = await save(page);
   expect(name).toMatch(/\.png$/);
 });
 
@@ -145,7 +145,7 @@ test('editing changes the export, and undo and redo work', async ({ page, site }
   await expect(page.getByLabel('Warmth')).not.toHaveValue('0');
 });
 
-test('crop and head lines work from the keyboard, and blank areas block export', async ({ page, site }) => {
+test('crop and head lines work from the keyboard, and blank areas can still be saved', async ({ page, site }) => {
   await open(page, site, 'Kuwait passport', face);
   await expect(headLine(page)).toContainText('75%', { timeout: 20_000 });
   await page.getByRole('slider', { name: 'Top of head' }).focus();
@@ -156,8 +156,9 @@ test('crop and head lines work from the keyboard, and blank areas block export',
   await page.getByRole('application').focus();
   for (let i = 0; i < 60; i++) await page.keyboard.press('-');
   await expect(page.getByText('The frame goes past the edge')).toBeVisible();
-  await tab(page, 'Save');
-  await expect(page.getByRole('button', { name: 'Download' })).toBeDisabled();
+  await tab(page, 'Check');
+  await expect(page.getByText('so part of it is empty')).toBeVisible();
+  expect(readJpeg((await save(page)).bytes)).toMatchObject({ width: 800, height: 1000 });
   await tab(page, 'Size');
   await page.getByRole('button', { name: 'Reset to auto' }).click();
   await expect(headLine(page)).toContainText('75%');
@@ -165,7 +166,7 @@ test('crop and head lines work from the keyboard, and blank areas block export',
 
 test('a photo that arrived first can be swapped or removed', async ({ page, site }) => {
   await open(page, site, 'Kuwait passport', face);
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await add(page, fixture('display-p3.png'));
   await expect(page.getByText('Can’t find a face')).toBeVisible({ timeout: 20_000 });
   await page.goBack(); await page.goBack();
@@ -252,7 +253,7 @@ const job = async (page: Page, site: Site, name: string, file: string | { name: 
 const download = async (page: Page) => {
   const b = page.getByRole('button', { name: 'Download' });
   await expect(b).toBeEnabled({ timeout: 40_000 });
-  const [d] = await Promise.all([page.waitForEvent('download'), b.click()]);
+  const [d] = await Promise.all([page.waitForEvent('download'), press(page, b)]);
   return { name: d.suggestedFilename(), bytes: new Uint8Array(await readFile((await d.path())!)) };
 };
 /** Every pixel of an image file, as the browser decodes it. */
@@ -310,14 +311,14 @@ test('exports WebP and PDF', async ({ page, site }) => {
   await tab(page, 'Save');
   await page.getByRole('radio', { name: 'PDF' }).click();
   const pdf = await save(page), text = Buffer.from(pdf.bytes).toString('latin1');
-  expect(pdf.name).toBe('idsnip-kw-civil-id-600x900.pdf');
+  expect(pdf.name).toBe('idsnip-kw-civil-id-500x750.pdf');
   const [, w, h] = /MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(text)!; // 40 × 60 mm in points
   expect(Number(w)).toBeCloseTo((40 / 25.4) * 72, 1); expect(Number(h)).toBeCloseTo((60 / 25.4) * 72, 1);
   await page.getByRole('radio', { name: 'WebP' }).click();
   await page.getByRole('button', { name: 'Use anyway' }).click();
   await expect(page.getByText('Official sites often refuse WebP')).toBeVisible();
   const webp = await save(page);
-  expect(webp.name).toMatch(/\.webp$/); expect(readWebp(webp.bytes)).toMatchObject({ width: 600, height: 900 });
+  expect(webp.name).toMatch(/\.webp$/); expect(readWebp(webp.bytes)).toMatchObject({ width: 500, height: 750 });
 });
 
 test('print sheet: right paper size and number of photos', async ({ page, site }) => {
@@ -335,7 +336,7 @@ test('print sheet: right paper size and number of photos', async ({ page, site }
   await expect(page.getByRole('img', { name: '7 photos on 4 × 6 in photo paper' })).toBeVisible();
   const jpg = await download(page);
   expect(jpg.name).toBe('idsnip-sheet-in-passport-upload-4x6.jpg'); expect(readJpeg(jpg.bytes)).toEqual({ width: 1800, height: 1200, dpi: 300, extras: [] });
-  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Save the photo' })).toBeVisible();
 });
 
@@ -356,19 +357,150 @@ test('signature: white JPG under 100 KB, or see-through PNG', async ({ page, sit
   expect(readPng(png)).toMatchObject({ width: 591, dpi: 300 }); expect((await pixels(page, png)).corner[3]).toBe(0);
 });
 
-test('checks say what to look at, and never block saving', async ({ page, site }) => {
+test('checks say what to look at', async ({ page, site }) => {
   await open(page, site, 'Kuwait passport', face);
   await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
   await tab(page, 'Check');
   await expect(page.getByText('That looks like a smile')).toBeVisible();
-  await expect(page.getByText('JPG, 800 × 1000 px')).toBeVisible();
-  await page.getByRole('button', { name: 'It’s right' }).click();
-  await expect(page.getByText('the top of the head is our guess')).toBeHidden();
+  await expect(page.getByText('JPG, 480 × 600 px')).toBeVisible();
   await tab(page, 'Size');
   await page.getByRole('button', { name: 'Flip' }).click();
   await tab(page, 'Check');
   await expect(page.getByText('The photo is flipped')).toBeVisible();
   expect((await save(page)).bytes.length).toBeGreaterThan(10_000);
+});
+
+const background = async (page: Page, name: string | RegExp) => {
+  await tab(page, 'Background');
+  const swatch = page.getByRole('button', { name: typeof name === 'string' ? new RegExp(`^${name}`) : name });
+  await swatch.click({ timeout: 60_000 }); // waits for a cutout that started by itself
+  await expect(swatch).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+};
+const at = (page: Page, bytes: Uint8Array, points: [number, number][]) => page.evaluate(async ([b64, points]) => {
+  const b = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), c = document.createElement('canvas');
+  c.width = b.width; c.height = b.height;
+  const x = c.getContext('2d')!; x.drawImage(b, 0, 0);
+  return points.map(([u, v]) => [...x.getImageData(Math.floor(u * (b.width - 1)), Math.floor(v * (b.height - 1)), 1, 1).data]);
+}, [Buffer.from(bytes).toString('base64'), points] as const);
+const CORNERS: [number, number][] = [[0, 0], [1, 0], [0.02, 0.2], [0.98, 0.2]];
+
+test('new background: exactly the colour asked for, and the warning goes away', async ({ page, site }) => {
+  await open(page, site, 'Kuwait passport', face);
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
+  await expect(page.getByText('Doesn’t match the Kuwait passport rules:')).toBeVisible({ timeout: 20_000 });
+  await background(page, 'Blue');
+  await expect(page.getByText('Some passport offices don’t accept edited photos.')).toBeVisible();
+  await expect(page.getByText('Doesn’t match the Kuwait passport rules:')).toBeHidden({ timeout: 20_000 });
+  await tab(page, 'Save');
+  await page.getByRole('radio', { name: 'PNG' }).click();
+  if (await page.getByRole('button', { name: 'Use anyway' }).isVisible()) await page.getByRole('button', { name: 'Use anyway' }).click();
+  await expect(page.getByAltText('The finished photo')).toBeVisible();
+  const png = (await save(page)).bytes;
+  readPng(png);
+  expect(await at(page, png, CORNERS)).toEqual(CORNERS.map(() => [74, 144, 217, 255]));
+  await tab(page, 'Size');
+  await expect(page.getByText('on the hair we found')).toBeVisible();
+  await tab(page, 'Background');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'Original' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('see-through background: PNG keeps it, JPG fills it in', async ({ page, site }) => {
+  await open(page, site, 'Kuwait passport', face);
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
+  await background(page, 'See-through');
+  await tab(page, 'Save');
+  await expect(page.getByText('JPG can’t be see-through, so the background will be')).toBeVisible();
+  const jpg = (await save(page)).bytes; readJpeg(jpg);
+  for (const [r, g, b] of await at(page, jpg, CORNERS)) { expect(Math.abs(r! - 74)).toBeLessThan(6); expect(Math.abs(g! - 144)).toBeLessThan(6); expect(Math.abs(b! - 217)).toBeLessThan(6); }
+  await page.getByRole('button', { name: 'Use PNG' }).click();
+  await expect(page.getByRole('img', { name: 'The finished photo' })).toBeVisible();
+  const { name, bytes } = await save(page); expect(name).toMatch(/png$/);
+  expect((await at(page, bytes, [...CORNERS, [0.5, 0.5]])).map((p) => p[3])).toEqual([0, 0, 0, 0, 255]);
+});
+
+test('touching up by hand, and undoing it', async ({ page, site }) => {
+  await open(page, site, 'Kuwait passport', face);
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
+  await background(page, 'Blue');
+  const middle = async () => { const c = (await page.getByRole('application').boundingBox())!, p = await page.getByRole('application').evaluate((el) => { const e = el as HTMLCanvasElement; return [...e.getContext('2d')!.getImageData(e.width / 2, e.height / 2, 1, 1).data]; }); return { c, p }; };
+  await page.getByRole('button', { name: 'Touch up by hand' }).click();
+  await page.getByLabel('Brush size').fill('60');
+  const { c, p: before } = await middle(), x = c.x + c.width / 2, y = c.y + c.height / 2;
+  await page.mouse.move(x - 40, y); await page.mouse.down(); await page.mouse.move(x + 40, y, { steps: 6 }); await page.mouse.up();
+  await expect.poll(async () => (await middle()).p[2]! - (await middle()).p[0]!).toBeGreaterThan(20); // blue shows through the face
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await middle()).p).toEqual(before);
+  await page.getByRole('button', { name: 'Closer' }).click();
+  await page.getByRole('application').press('ArrowDown');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await tab(page, 'Size');
+  await expect(headLine(page)).toContainText('75%'); // painting never moves the crop
+});
+
+test('moving past the cutout makes a new one', async ({ page, site }) => {
+  await open(page, site, 'India passport upload', face);
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
+  await background(page, 'White');
+  await tab(page, 'Size');
+  for (let i = 0; i < 26; i++) await page.getByRole('button', { name: 'Zoom out' }).click();
+  await expect(page.getByText('Cutting out the person')).toBeHidden({ timeout: 40_000 });
+  const { bytes } = await save(page);
+  expect((await at(page, bytes, CORNERS)).map((p) => Math.min(...p) > 249)).toEqual([true, true, true, true]);
+});
+
+test('rules are stated on every tab, and saving asks once more but never refuses', async ({ page, site }) => {
+  await open(page, site, 'Kuwait passport', face);
+  const strip = page.getByText('Doesn’t match the Kuwait passport rules:');
+  await expect(strip).toBeVisible({ timeout: 25_000 });
+  await tab(page, 'Light'); await expect(strip).toBeVisible();
+  await tab(page, 'Background'); await expect(strip).toBeVisible();
+  await tab(page, 'Check'); await expect(page.getByText('match the Kuwait passport rules.')).toBeVisible();
+  await tab(page, 'Save');
+  const button = page.getByRole('button', { name: 'Download', exact: true });
+  await expect(button).toBeEnabled({ timeout: 40_000 });
+  await button.click();
+  await expect(page.getByRole('dialog')).toContainText('The office could refuse this photo.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  const { bytes } = await save(page);
+  expect(bytes.length).toBeGreaterThan(5_000);
+  await expect(page.getByText('Saved. Still doesn’t match the rules: background')).toBeVisible();
+  // One tap puts it right.
+  await tab(page, 'Check');
+  await page.getByRole('button', { name: 'Change the background' }).click({ timeout: 40_000 });
+  await expect(page.getByRole('button', { name: /^Blue/ })).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+  await tab(page, 'Check');
+  await expect(page.getByText('match the Kuwait passport rules.')).toBeHidden({ timeout: 20_000 });
+});
+
+test('the cutout can be cancelled, and a broken download is explained', async ({ page, site, browserName }) => {
+  test.skip(browserName !== 'chromium', 'needs routing inside service workers');
+  let release = () => undefined as void;
+  const held = new Promise<void>((ok) => { release = ok; });
+  await page.context().route('**/models/modnet*', async (r) => { await held; await r.fulfill({ status: 200, body: 'broken' }); });
+  await open(page, site, 'Kuwait passport', face);
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
+  await tab(page, 'Background');
+  const blue = page.getByRole('button', { name: /^Blue/ }), cancel = page.getByRole('button', { name: 'Cancel' });
+  if (await cancel.isVisible()) await cancel.click(); // on desktop it starts by itself
+  await blue.click();
+  await expect(page.getByText('Getting the background remover')).toBeVisible();
+  await cancel.click();
+  await expect(blue).toBeEnabled(); await expect(blue).toHaveAttribute('aria-pressed', 'false');
+  release();
+  await blue.click();
+  await expect(page.getByText('The background couldn’t be removed')).toBeVisible({ timeout: 40_000 });
+  await page.context().unroute('**/models/modnet*');
+  await blue.click();
+  await expect(blue).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+});
+
+test('the cutout works on a photo stored sideways', async ({ page, site }) => {
+  await open(page, site, 'Kuwait passport', fixture('sideways-gps.jpg'));
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
+  await background(page, 'Blue');
+  const seen = await at(page, (await save(page)).bytes, [...CORNERS, [0.5, 0.5]]), blueish = (p: number[]) => p[2]! - p[0]! > 100;
+  expect(seen.map(blueish)).toEqual([true, true, true, true, false]);
 });
 
 async function setUpOffline(page: Page, site: Site) {
@@ -377,7 +509,7 @@ async function setUpOffline(page: Page, site: Site) {
   await page.goto(site.url); await workerReady(page);
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Set up offline use' }).click();
-  await expect(page.getByText('Everything’s saved on this device')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Everything’s saved on this device')).toBeVisible({ timeout: 60_000 });
 }
 test('everything works with the server gone, once set up', async ({ page, site, browserName }) => {
   test.skip(browserName === 'webkit', 'Playwright WebKit has no service worker storage to rely on');
@@ -385,6 +517,7 @@ test('everything works with the server gone, once set up', async ({ page, site, 
   await site.stop();
   await open(page, site, 'India passport upload', fixture('astronaut.heic'));
   await expect(headLine(page)).toContainText('Fits', { timeout: 25_000 });
+  await background(page, 'White');
   expect(readJpeg((await save(page)).bytes)).toMatchObject({ width: 630, height: 810, dpi: 457 });
   await job(page, site, 'Make a photo file smaller', face); // PNG in, WebP out
   expect(readWebp((await download(page)).bytes)).toMatchObject({ width: 512, height: 512 });

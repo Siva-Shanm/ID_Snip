@@ -36,6 +36,7 @@ export function PresetDetails({ preset: p }: { preset: PhotoPreset }) {
       {row(f.size, p.physicalMm, mm)}
       {row(f.print, p.printMm, mm)}
       {row(f.px, p.outputPx, () => px(p))}
+      {row(f.minPx, p.minPx, (v) => `${v.width} × ${v.height} px`)}
       {row(f.background, p.background, (v) => v.name)}
       {row(f.formats, p.formats, (v) => v.join(', ').toUpperCase())}
       {row(f.max, p.maxBytes, formatBytes)}

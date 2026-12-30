@@ -1,3 +1,5 @@
+import type { Backdrop } from './cutout/mask';
+
 export interface Size { width: number; height: number }
 export interface Point { x: number; y: number }
 
@@ -9,8 +11,8 @@ export interface Geometry {
   /** Centre and height of the crop, normalised to the source. The crop turns about its centre. */
   crop: { cx: number; cy: number; height: number };
 }
-/** Crown and chin as normalised source points, so they survive rotation. */
-export interface Head { crown: Point; chin: Point; source: 'auto' | 'manual' }
+/** Crown and chin as normalised source points, so they survive rotation. 'auto' is a guess, 'measured' comes from the cutout. */
+export interface Head { crown: Point; chin: Point; source: 'auto' | 'measured' | 'manual' }
 
 /** All values run from -100 to 100, except sharpen: 0 to 100. */
 export interface Adjust {
@@ -21,7 +23,7 @@ export interface Adjust {
 export const NO_ADJUST: Adjust = {
   exposure: 0, brightness: 0, contrast: 0, temperature: 0, tint: 0, saturation: 0, shadows: 0, highlights: 0, sharpen: 0,
 };
-export interface EditState { geometry: Geometry; head?: Head; adjust: Adjust }
+export interface EditState { geometry: Geometry; head?: Head; adjust: Adjust; /** Only set once the cutout is ready. */ backdrop?: Backdrop }
 
 /** Landmarks normalised to the source. `eyes` go left to right as seen in an upright photo. */
 export interface Face {

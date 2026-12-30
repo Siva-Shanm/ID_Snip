@@ -15,6 +15,18 @@ export const MAX_JPEG_QUALITY = 95;
 export const LOW_QUALITY = 60;
 export const MAX_STRAIGHTEN = 15;
 export const HISTORY_LIMIT = 60;
+/** Enlarging up to this much still looked fine. Past it, say so. */
+export const MAX_ENLARGE = 2;
+
+// Background
+/** Below this share a pixel is all wall, and above one minus this it's all person. */
+export const TIGHT = 0.06;
+/** Half the side of the square cut out around the head, in head heights. */
+export const CUTOUT_REACH = 1.5;
+/** The head ends where less than this share of its width is still filled. */
+export const CROWN_COVER = 0.12;
+/** Share of the outline that may blend into the new background. */
+export const MAX_FAINT_EDGE = 0.35;
 
 // Smaller files
 /** SSIM a file needs before we call it "looks the same". */

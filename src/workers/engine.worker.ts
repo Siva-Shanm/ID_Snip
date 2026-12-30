@@ -4,7 +4,9 @@ import encodePng from '@jsquash/png/encode';
 import encodeWebp from '@jsquash/webp/encode';
 import * as Comlink from 'comlink';
 import { LOW_QUALITY, MAX_JPEG_QUALITY, PRINT_DPI, PRINT_QUALITY, QUALITY_RANGE, SAME_LOOK, SAMPLE_ABOVE, SAMPLE_TILE, SUGGEST_QUALITY } from '../config/thresholds';
-import { backdrop, faceRect, lighting, sharpness, type Measured } from '../engine/checks/checks';
+import { covers, cutoutArea, findCrown, modelSize } from '../engine/cutout/area';
+import { CLEAR, double, newBackdrop, placeOn, rgb, turnBack, type Area, type Cutout } from '../engine/cutout/mask';
+import { backdrop, edge, faceRect, lighting, sharpness, type Measured } from '../engine/checks/checks';
 import type { SniffedType } from '../engine/decode/sniff';
 import { makePdf } from '../engine/encode/pdf';
 import { cutTiles, lowestGoodQuality, luminance, pickTiles, ssim } from '../engine/encode/similarity';
@@ -15,7 +17,7 @@ import { readPng, setPngDpi } from '../engine/metadata/png';
 import { cutLines, rulerLines, RULER_MM, type Sheet } from '../engine/print/layout';
 import { render } from '../engine/render/render';
 import { cleanSignature, inkBounds, inkMask, type SignatureLook } from '../engine/signature/clean';
-import { MIME, NO_ADJUST, type EditState, type Face, type FileFormat, type Geometry, type ImageFormat, type Size } from '../engine/types';
+import { MIME, NO_ADJUST, type EditState, type Face, type FileFormat, type Geometry, type Head, type ImageFormat, type Size } from '../engine/types';
 import { createFaceFinder, type FaceFinder } from '../engine/vision/face';
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -44,21 +46,45 @@ export interface CompressResult extends ExportResult {
 export interface SheetRequest { state: EditState; photo: Size; sheet: Sheet; lines: boolean; format: 'pdf' | 'jpg'; dpi: number; background: string; note: string }
 export interface SignatureRequest { geometry: Geometry; out: Size; dpi: number; look: SignatureLook; format: 'jpg' | 'png'; limits: Limits }
 
-let photo: ImageBitmap | undefined;
+let photo: ImageBitmap | undefined, cutout: Cutout | undefined;
 let heicFailures = 0; // browsers remember a failed import, so a retry needs a new address
 let finder: Promise<FaceFinder> | undefined;
 const size = (b: ImageBitmap): Size => ({ width: b.width, height: b.height });
 const need = () => { if (!photo) throw new Error('no-photo'); return photo; };
 
 const engine = {
-  setPhoto(bitmap: ImageBitmap) { photo?.close(); photo = bitmap; },
-  clearPhoto() { photo?.close(); photo = undefined; },
+  setPhoto(bitmap: ImageBitmap) { photo?.close(); photo = bitmap; cutout = undefined; },
+  clearPhoto() { photo?.close(); photo = cutout = undefined; },
 
   async findFaces(): Promise<Face[]> {
     finder ??= createFaceFinder().catch((e) => { finder = undefined; throw e; });
     const f = await finder;
     const p = need();
     return f.find(p, size(p));
+  },
+
+  /** The part of the photo the cutout model should see, turned upright. */
+  cutoutInput({ geometry: g, aspect, head }: { geometry: Geometry; aspect: number; head?: Head }): { px: ImageData; area: Area } {
+    const p = need(), src = size(p), area = cutoutArea(g, src, aspect, head), out = modelSize(area, src, g.rotateQuarter);
+    // In two steps when shrinking a lot, or fine hair turns into noise in some browsers.
+    const w = area.width * src.width, h = area.height * src.height, upright = g.rotateQuarter % 2 ? { w: out.height, h: out.width } : { w: out.width, h: out.height };
+    let from: CanvasImageSource = p, at = [area.x * src.width, area.y * src.height, w, h] as const;
+    if (w > upright.w * 2) {
+      const half = new OffscreenCanvas(upright.w * 2, upright.h * 2), c = half.getContext('2d')!;
+      c.imageSmoothingQuality = 'high'; c.drawImage(p, ...at, 0, 0, half.width, half.height);
+      from = half; at = [0, 0, half.width, half.height];
+    }
+    const c = new OffscreenCanvas(out.width, out.height), ctx = c.getContext('2d', { willReadFrequently: true })!;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.translate(out.width / 2, out.height / 2); ctx.rotate((g.rotateQuarter * Math.PI) / 2);
+    ctx.drawImage(from, ...at, -upright.w / 2, -upright.h / 2, upright.w, upright.h);
+    return { px: ctx.getImageData(0, 0, out.width, out.height), area };
+  },
+  /** Keeps the cutout here for exports, and hands back a copy for the preview along with the real top of the head. */
+  keepCutout({ matte, width, height, quarter, area, face }: { matte: Float32Array; width: number; height: number; quarter: number; area: Area; face?: Face }): { cutout: Cutout; head?: Head } {
+    const back = turnBack(matte, width, height, quarter);
+    cutout = { ...double(back.data, back.width, back.height), area };
+    return { cutout, head: face && findCrown(cutout, face, size(need())) };
   },
 
   async decodeHeic(file: Blob): Promise<ImageBitmap> {
@@ -70,16 +96,20 @@ const engine = {
 
   async exportPhoto({ state, out, dpi, format, limits, background }: ExportRequest): Promise<ExportResult> {
     const p = need();
-    return send(await save(render(p, size(p), state, out, format === 'jpg' || format === 'pdf' ? background : null), dpi, format, limits));
+    return send(await save(render(p, size(p), state, out, format === 'jpg' || format === 'pdf' ? background : null, cutout), dpi, format, limits));
   },
 
   /** What the checks need to know about the picture itself. */
   measure({ state, out, background, face }: { state: EditState; out: Size; background: string; face?: Face }): Measured {
-    const p = need(), image = render(p, size(p), state, out, background);
+    const p = need(), b = state.backdrop, known = !!cutout && (!!b || covers(cutout.area, state.geometry, size(p), out.width / out.height));
+    const cut = known ? render(p, size(p), { ...state, backdrop: { ...(b ?? newBackdrop(CLEAR)), colour: CLEAR } }, out, null, cutout) : undefined;
+    let image: ImageData;
+    if (cut && b) { image = new ImageData(new Uint8ClampedArray(cut.data), out.width, out.height); placeOn(image.data, [], rgb(b.colour === CLEAR ? background : b.colour)); } else image = render(p, size(p), state, out, background);
     const wanted = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16)) as [number, number, number];
-    if (!face) return {};
+    const outline = cut && b && edge(cut, image);
+    if (!face) return { outline };
     const area = faceRect(face, state, size(p), out);
-    return { sharpness: sharpness(image, area), ...lighting(image, area), backdrop: backdrop(image, wanted, area.y + area.height) };
+    return { outline, sharpness: sharpness(image, area), ...lighting(image, area), backdrop: backdrop(image, wanted, area.y + area.height, cut) };
   },
 
   async compress(r: CompressRequest): Promise<CompressResult> {
@@ -148,14 +178,14 @@ const engine = {
     const label = sheet.ruler && { x: sheet.ruler.x + RULER_MM + 2, y: sheet.ruler.y, size: 2.6, text: note };
     if (format === 'pdf') {
       const out = { width: px(mm.width, PRINT_DPI), height: px(mm.height, PRINT_DPI) };
-      const jpeg = new Uint8Array(await encodeJpeg(render(p, size(p), state, out, background), { quality: PRINT_QUALITY }));
+      const jpeg = new Uint8Array(await encodeJpeg(render(p, size(p), state, out, background, cutout), { quality: PRINT_QUALITY }));
       const bytes = makePdf({
         ...sheet.page, image: { jpeg, ...out }, places: sheet.places.map((at) => ({ ...at, ...mm })), texts: label && [label],
         lines: [...cuts.map((l) => ({ ...l, width: 0.1, grey: 0.55 })), ...ruler.map((l) => ({ ...l, width: 0.15, grey: 0 }))],
       });
       return send({ bytes, format, status: 'ok', ...out });
     }
-    const image = render(p, size(p), state, { width: px(mm.width, dpi), height: px(mm.height, dpi) }, background);
+    const image = render(p, size(p), state, { width: px(mm.width, dpi), height: px(mm.height, dpi) }, background, cutout);
     const page = new OffscreenCanvas(px(sheet.page.width, dpi), px(sheet.page.height, dpi)), ctx = page.getContext('2d')!, at = (v: number) => Math.round((v / 25.4) * dpi);
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, page.width, page.height);
     for (const { x, y } of sheet.places) ctx.putImageData(image, at(x), at(y));

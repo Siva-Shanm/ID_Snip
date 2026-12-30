@@ -38,6 +38,7 @@ export const PRESETS: PhotoPreset[] = [
     id: 'kw-passport', country: 'KW', label: 'Kuwait passport',
     physicalMm: { value: { width: 40, height: 50 }, confidence: 'official-unopened', sourceUrl: KW_PASSPORT },
     outputPx: { value: { width: 800, height: 1000 }, confidence: 'our-default' },
+    minPx: { value: { width: 480, height: 600 }, confidence: 'our-default' }, // just over 300 DPI
     dpi: 508,
     background: { value: BLUE, confidence: 'official-unopened', sourceUrl: KW_PASSPORT },
     formats: { value: ['jpg'], confidence: 'our-default' },
@@ -54,6 +55,7 @@ export const PRESETS: PhotoPreset[] = [
     id: 'kw-civil-id', country: 'KW', label: 'Kuwait Civil ID',
     physicalMm: { value: { width: 40, height: 60 }, confidence: 'third-party', sourceUrl: VISAFOTO },
     outputPx: { value: { width: 600, height: 900 }, confidence: 'our-default' },
+    minPx: { value: { width: 500, height: 750 }, confidence: 'third-party', sourceUrl: TOI },
     dpi: 381,
     background: { value: BLUE, confidence: 'third-party', sourceUrl: VISAFOTO },
     formats: { value: ['jpg', 'png', 'pdf'], confidence: 'official-unopened', sourceUrl: KW_CIVIL },
@@ -69,6 +71,15 @@ export const INDIA_SIGNATURE = { maxBytes: maxKb(100), sourceUrl: IN_PARIS, chec
 /** What to print: the official size, our assumption, or the pixels at their DPI. */
 export const printSize = (p: PhotoPreset): Size => (p.physicalMm ?? p.printMm)?.value
   ?? { width: (p.outputPx.value.width / p.dpi) * 25.4, height: (p.outputPx.value.height / p.dpi) * 25.4 };
+
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+/** The pixels to save. Fixed where the rules fix them, otherwise no more than the photo has. `available` is the crop's height in photo pixels. DPI isn't rounded, so a PDF comes out at the exact size. */
+export function outputFor(p: PhotoPreset, available: number): { out: Size; dpi: number } {
+  const full = p.outputPx.value, least = p.minPx?.value;
+  if (!least || available >= full.height) return { out: full, dpi: p.dpi };
+  const g = gcd(full.width, full.height), unit = full.height / g, n = Math.max(Math.ceil(least.height / unit), Math.floor(available / unit));
+  return { out: { width: (full.width / g) * n, height: unit * n }, dpi: (unit * n) / (printSize(p).height / 25.4) };
+}
 
 export interface CustomSize { id: string; label: string; width: number; height: number; mm?: { width: number; height: number }; dpi: number; maxBytes?: number; minBytes?: number }
 

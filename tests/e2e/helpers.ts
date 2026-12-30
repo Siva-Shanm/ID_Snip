@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 // @ts-expect-error plain JS
 import { start } from '../../scripts/serve.mjs';
 
@@ -14,7 +14,7 @@ export const test = base.extend<{ site: Site }>({
     const outside: string[] = [], errors: string[] = [];
     context.on('request', (r) => { if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).origin !== site.url) outside.push(r.url()); });
     context.on('console', (m) => { if (/Content Security Policy|Content-Security-Policy/i.test(m.text())) outside.push(m.text()); });
-    context.on('console', (m) => { if (/^Face finder failed/.test(m.text())) console.log(m.text().slice(0, 600)); });
+    context.on('console', (m) => { if (/^(Face finder failed|Could not)/.test(m.text())) console.log(m.text().slice(0, 600)); });
     context.on('weberror', (e) => errors.push(e.error().message));
     await use(site);
     await site.stop();
@@ -32,14 +32,20 @@ export async function open(page: Page, site: Site, preset: string, file: FileArg
   await add(page, file);
   await expect(page.getByRole('navigation')).toBeVisible();
 }
+/** A photo that breaks a rule asks once more before it saves. */
+export async function press(page: Page, button: Locator) {
+  await button.click();
+  const anyway = page.getByRole('dialog').getByRole('button', { name: 'Download anyway' });
+  if (await anyway.isVisible()) await anyway.click();
+}
 export const headLine = (page: Page) => page.getByText(/Head is \d+%/);
 export const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name }).click();
 /** Exports and reads back the file that was really saved. */
 export async function save(page: Page, button: string | RegExp = 'Download') {
   await tab(page, 'Save');
-  const b = page.getByRole('button', { name: button });
+  const b = page.getByRole('button', { name: button, exact: typeof button === 'string' });
   await expect(b).toBeEnabled({ timeout: 20_000 });
-  const [d] = await Promise.all([page.waitForEvent('download'), b.click()]);
+  const [d] = await Promise.all([page.waitForEvent('download'), press(page, b)]);
   return { name: d.suggestedFilename(), bytes: new Uint8Array(await readFile(await d.path())) };
 }
 export const workerReady = (page: Page) => page.waitForFunction(() => navigator.serviceWorker.controller !== null);

@@ -78,7 +78,7 @@ export function fitHead(g: Geometry, src: Size, head: Head, target: HeadTarget, 
 }
 
 /** Level the eyes, then size and centre the head. */
-export function autoAlign(face: Face, src: Size, target: HeadTarget, flipX = false): { geometry: Geometry; head: Head } {
+export function autoAlign(face: Face, src: Size, target: HeadTarget, flipX = false, known?: Head): { geometry: Geometry; head: Head } {
   const [l, r] = face.eyes.map((e) => scaleTo(e, src)) as [Point, Point];
   const deg = (-Math.atan2(r.y - l.y, r.x - l.x) * 180) / Math.PI;
   const quarter = Math.round(deg / 90);
@@ -87,7 +87,7 @@ export function autoAlign(face: Face, src: Size, target: HeadTarget, flipX = fal
     rotateQuarter: (((quarter % 4) + 4) % 4) as Geometry['rotateQuarter'], straightenDeg, flipX,
     crop: { cx: 0.5, cy: 0.5, height: 1 },
   };
-  const head = headFromFace(face, src);
+  const head = known ?? headFromFace(face, src);
   return { head, geometry: fitHead(base, src, head, target, mid(mid(...face.eyes), face.chin)) };
 }
 

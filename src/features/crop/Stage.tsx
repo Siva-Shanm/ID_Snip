@@ -1,63 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { aspectOf, change, useApp, type Photo } from '../../app/store';
+import { aspectOf, change, useApp } from '../../app/store';
 import { CROWN_BAND } from '../../config/thresholds';
 import { angleOf, frameToSource, pan, sourceToFrame, zoom } from '../../engine/geometry/crop';
-import { applyTone, neutralise, sharpen } from '../../engine/render/tone';
-import { NO_ADJUST, type Adjust, type Head, type Point } from '../../engine/types';
+import { neutralise } from '../../engine/render/tone';
+import { NO_ADJUST, type Head, type Point } from '../../engine/types';
+import { CLEAR, type Stroke } from '../../engine/cutout/mask';
+import type { Brush } from '../backdrop/BackdropPanel';
+import { TonedPreview } from './tonedPreview';
 import type { PhotoPreset } from '../../presets/types';
 import { text } from '../../ui/text';
 import css from './Editor.module.css';
-
-interface Layer { canvas: HTMLCanvasElement; base: ImageData; work: ImageData }
-/**
- * The same tone code as the export, run on the small preview copy. While a slider moves it
- * works on a half-size draft to keep up on phones, then redraws at full preview size.
- */
-class TonedPreview {
-  private full: Layer; private draft: Layer;
-  private last?: Adjust; private timer = 0;
-  canvas: HTMLCanvasElement;
-  constructor(readonly photo: Photo, private redraw: () => void) {
-    const layer = (scale: number): Layer => {
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(photo.preview.width * scale)); canvas.height = Math.max(1, Math.round(photo.preview.height * scale));
-      const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-      ctx.drawImage(photo.preview, 0, 0, canvas.width, canvas.height);
-      return { canvas, base: ctx.getImageData(0, 0, canvas.width, canvas.height), work: ctx.createImageData(canvas.width, canvas.height) };
-    };
-    this.full = layer(1); this.draft = layer(0.5);
-    this.canvas = this.full.canvas;
-  }
-  private get base() { return this.full.base; }
-  private paint({ canvas, base, work }: Layer, a: Adjust) {
-    work.data.set(base.data);
-    applyTone(work.data, a);
-    sharpen(work.data, work.width, work.height, a.sharpen);
-    canvas.getContext('2d')!.putImageData(work, 0, 0);
-    this.canvas = canvas;
-  }
-  update(a: Adjust) {
-    if (a === this.last) return;
-    const first = !this.last;
-    this.last = a;
-    clearTimeout(this.timer);
-    if (first) return this.paint(this.full, a);
-    this.paint(this.draft, a);
-    this.timer = window.setTimeout(() => { this.paint(this.full, a); this.redraw(); }, 150);
-  }
-  stop() { clearTimeout(this.timer); }
-  colourAt(p: Point): [number, number, number] {
-    const { data, width, height } = this.base, sum = [0, 0, 0];
-    let n = 0;
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-      const x = Math.round(p.x * width) + dx, y = Math.round(p.y * height) + dy;
-      if (x < 0 || y < 0 || x >= width || y >= height) continue;
-      for (let c = 0; c < 3; c++) sum[c]! += data[(y * width + x) * 4 + c]!;
-      n++;
-    }
-    return sum.map((v) => v / Math.max(1, n)) as [number, number, number];
-  }
-}
 
 interface Frame { x: number; y: number; w: number; h: number }
 function frameIn(w: number, h: number, aspect: number): Frame {
@@ -98,13 +50,21 @@ function drawRulers(ctx: CanvasRenderingContext2D, f: Frame, preset: PhotoPreset
   ctx.save(); ctx.translate(f.x - 14, f.y + 28); ctx.rotate(-Math.PI / 2); ctx.fillText(`${height} ${text.crop.unit}`, 0, 0); ctx.restore();
 }
 
-export function Stage({ guides, compare, picking, onPicked }: { guides: boolean; compare: boolean; picking: boolean; onPicked: () => void }) {
+export function Stage({ guides, compare, picking, onPicked, brush, view, setView }: {
+  guides: boolean; compare: boolean; picking: boolean; onPicked: () => void;
+  /** Set while touching up the background. Then one finger paints, and the view can zoom without changing the crop. */ brush?: Brush; view: number; setView: (z: number) => void;
+}) {
+  const cutout = useApp((s) => s.cutout);
   const photo = useApp((s) => s.photo)!, preset = useApp((s) => s.preset)!, edit = useApp((s) => s.edit);
   const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const toned = useRef<TonedPreview | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 }), [, setTick] = useState(0);
   useEffect(() => () => toned.current?.stop(), []);
-  const aspect = aspectOf(preset), f = frameIn(size.w, size.h, aspect), g = edit.geometry;
+  const aspect = aspectOf(preset), g = edit.geometry, whole = frameIn(size.w, size.h, aspect);
+  // The spot of the frame in the middle of the view. Starts at the hair, where most touch-ups are.
+  const middle = useRef<Point>({ x: 0.5, y: 0.3 }), z = brush ? view : 1, limit = (v: number, room: number, length: number) => { const e = Math.min(0.5, room / 2 / length); return Math.min(1 - e, Math.max(e, v)); };
+  const f = z === 1 ? whole : { w: whole.w * z, h: whole.h * z, x: size.w / 2 - limit(middle.current.x, size.w, whole.w * z) * whole.w * z, y: size.h / 2 - limit(middle.current.y, size.h, whole.h * z) * whole.h * z };
+  const backdrop = cutout ? edit.backdrop : undefined, ring = useRef<HTMLDivElement>(null), radius = brush ? 3 + brush.size * 0.5 : 0;
 
   useLayoutEffect(() => {
     const el = box.current!;
@@ -118,13 +78,16 @@ export function Stage({ guides, compare, picking, onPicked }: { guides: boolean;
     if (!size.w) return;
     const id = requestAnimationFrame(() => {
       if (toned.current?.photo !== photo) { toned.current?.stop(); toned.current = new TonedPreview(photo, () => setTick((n) => n + 1)); }
-      toned.current.update(compare ? NO_ADJUST : edit.adjust);
+      toned.current.update(compare ? NO_ADJUST : edit.adjust, backdrop, cutout);
       const c = canvas.current!, dpr = Math.min(3, devicePixelRatio), ctx = c.getContext('2d')!;
       if (c.width !== Math.round(size.w * dpr) || c.height !== Math.round(size.h * dpr)) { c.width = Math.round(size.w * dpr); c.height = Math.round(size.h * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = '#e9ebec'; ctx.fillRect(0, 0, size.w, size.h);
       // Checkerboard shows through transparent photos and empty areas.
-      for (let y = 0; y < f.h; y += 10) for (let x = 0; x < f.w; x += 10) {
+      const plain = backdrop && backdrop.colour !== CLEAR;
+      if (plain) { ctx.fillStyle = backdrop.colour; ctx.fillRect(f.x, f.y, f.w, f.h); }
+      else for (let y = 0; y < f.h; y += 10) for (let x = 0; x < f.w; x += 10) {
+        if (f.x + x > size.w || f.y + y > size.h || f.x + x < -10 || f.y + y < -10) continue;
         ctx.fillStyle = (x + y) % 20 ? '#c4c9cc' : '#fff';
         ctx.fillRect(f.x + x, f.y + y, Math.min(10, f.w - x), Math.min(10, f.h - y));
       }
@@ -134,6 +97,8 @@ export function Stage({ guides, compare, picking, onPicked }: { guides: boolean;
       ctx.scale(g.flipX ? -k : k, k);
       ctx.rotate(angleOf(g));
       ctx.imageSmoothingQuality = 'high';
+      // A faint copy of the original, to show what can be painted back in.
+      if (brush) { ctx.globalAlpha = 0.3; ctx.drawImage(photo.preview, -g.crop.cx * photo.width, -g.crop.cy * photo.height, photo.width, photo.height); ctx.globalAlpha = 1; }
       ctx.drawImage(toned.current.canvas, -g.crop.cx * photo.width, -g.crop.cy * photo.height, photo.width, photo.height);
       ctx.restore();
       ctx.beginPath(); ctx.rect(0, 0, size.w, size.h); ctx.rect(f.x, f.y, f.w, f.h);
@@ -150,7 +115,18 @@ export function Stage({ guides, compare, picking, onPicked }: { guides: boolean;
     return { x: (e.clientX - r.left - f.x) / f.w, y: (e.clientY - r.top - f.y) / f.h };
   };
 
-  const fingers = useRef(new Map<number, Point>());
+  const fingers = useRef(new Map<number, Point>()), drawing = useRef<{ strokes: Stroke[]; stroke: Stroke; key: string } | undefined>(undefined);
+  const paint = () => {
+    const d = drawing.current, b = useApp.getState().edit.backdrop;
+    if (d && b) change({ backdrop: { ...b, strokes: [...d.strokes, { ...d.stroke, points: [...d.stroke.points] }] } }, d.key);
+  };
+  const look = (dx: number, dy: number) => { const c = middle.current; middle.current = { x: limit(c.x + dx, size.w, f.w), y: limit(c.y + dy, size.h, f.h) }; setTick((n) => n + 1); };
+  const follow = (e: PointerEvent) => {
+    if (!ring.current) return;
+    const r = canvas.current!.getBoundingClientRect();
+    ring.current.style.transform = `translate(${e.clientX - r.left - radius}px, ${e.clientY - r.top - radius}px)`;
+    ring.current.style.opacity = '1';
+  };
   const down = (e: PointerEvent) => {
     if (picking) {
       const p = frameToSource(g, photo, aspect, toFrame(e));
@@ -161,12 +137,33 @@ export function Stage({ guides, compare, picking, onPicked }: { guides: boolean;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     fingers.current.set(e.pointerId, toFrame(e));
+    if (!brush || !backdrop) return;
+    follow(e);
+    if (fingers.current.size > 1) { // a second finger means zoom, so take back the dot the first one made
+      const d = drawing.current, b = useApp.getState().edit.backdrop;
+      if (d && b && d.stroke.points.length < 6) change({ backdrop: { ...b, strokes: d.strokes } }, d.key);
+      drawing.current = undefined;
+      return;
+    }
+    drawing.current = { strokes: backdrop.strokes, key: `stroke${Date.now()}`, stroke: { points: [frameToSource(g, photo, aspect, toFrame(e))], radius: (radius / f.h) * g.crop.height, soft: brush.soft / 100, keep: brush.keep } };
+    paint();
   };
   const drag = (e: PointerEvent) => {
+    if (brush) follow(e);
     const all = fingers.current, was = all.get(e.pointerId);
     if (!was) return;
     const now = toFrame(e), other = [...all].find(([id]) => id !== e.pointerId)?.[1];
     all.set(e.pointerId, now);
+    if (brush) {
+      if (other) {
+        const dist = (p: Point) => Math.hypot((p.x - other.x) * aspect, p.y - other.y);
+        if (dist(was) > 0.02) setView(Math.min(6, Math.max(1, view * (dist(now) / dist(was)))));
+        return look((was.x - now.x) / 2, (was.y - now.y) / 2);
+      }
+      if (!drawing.current) return;
+      drawing.current.stroke.points.push(frameToSource(g, photo, aspect, now));
+      return paint();
+    }
     let next = useApp.getState().edit.geometry;
     if (other) {
       const dist = (p: Point) => Math.hypot((p.x - other.x) * aspect, p.y - other.y);
@@ -174,11 +171,15 @@ export function Stage({ guides, compare, picking, onPicked }: { guides: boolean;
       move(pan(next, photo, aspect, (now.x - was.x) / 2, (now.y - was.y) / 2));
     } else move(pan(next, photo, aspect, now.x - was.x, now.y - was.y));
   };
-  const up = (e: PointerEvent) => { fingers.current.delete(e.pointerId); };
+  const up = (e: PointerEvent) => { fingers.current.delete(e.pointerId); drawing.current = undefined; if (e.pointerType !== 'mouse' && ring.current) ring.current.style.opacity = '0'; };
 
   // React listens to wheel passively, which would let the page scroll as well.
   const wheel = useRef<(e: WheelEvent) => void>(() => undefined);
-  wheel.current = (e) => { e.preventDefault(); move(zoom(g, photo, aspect, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), toFrame(e))); };
+  wheel.current = (e) => {
+    e.preventDefault();
+    if (brush) return e.ctrlKey ? setView(Math.min(6, Math.max(1, view * Math.exp(-e.deltaY * 0.01)))) : look(e.deltaX / f.w, e.deltaY / f.h);
+    move(zoom(g, photo, aspect, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), toFrame(e)));
+  };
   useEffect(() => {
     const el = canvas.current!, on = (e: WheelEvent) => wheel.current(e);
     el.addEventListener('wheel', on, { passive: false });
@@ -187,7 +188,7 @@ export function Stage({ guides, compare, picking, onPicked }: { guides: boolean;
   const keys = (e: KeyboardEvent) => {
     const s = e.shiftKey ? 0.05 : 0.01;
     const by = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key];
-    if (by) move(pan(g, photo, aspect, by[0]!, by[1]!));
+    if (brush) { if (by) look(by[0]! * 5, by[1]! * 5); else return; } else if (by) move(pan(g, photo, aspect, by[0]!, by[1]!));
     else if (e.key === '+' || e.key === '=') move(zoom(g, photo, aspect, 1.03));
     else if (e.key === '-') move(zoom(g, photo, aspect, 1 / 1.03));
     else return;
@@ -196,8 +197,9 @@ export function Stage({ guides, compare, picking, onPicked }: { guides: boolean;
 
   return (
     <div ref={box} className={css.stage}>
-      <canvas ref={canvas} className={picking ? css.picking : undefined} tabIndex={0} role="application" aria-label={text.crop.stage}
-        onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={up} onKeyDown={keys} />
+      <canvas ref={canvas} className={picking ? css.picking : brush ? css.painting : undefined} tabIndex={0} role="application" aria-label={brush ? text.backdrop.stage : text.crop.stage}
+        onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={up} onKeyDown={keys} onPointerLeave={() => { if (ring.current) ring.current.style.opacity = '0'; }} />
+      {brush && <div ref={ring} className={css.ring} style={{ width: radius * 2, height: radius * 2 }} aria-hidden="true" />}
       {guides && edit.head && size.w > 0 && (['crown', 'chin'] as const).map((which) => <HeadLine key={which} which={which} head={edit.head!} frame={f} toFrame={toFrame} />)}
     </div>
   );

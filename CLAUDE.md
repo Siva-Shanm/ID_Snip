@@ -2,7 +2,7 @@
 
 Free, on-device ID photo PWA. Read [PRD.md](PRD.md) before working. Section 0 covers how to work with the owner.
 
-**Current milestone: M2** (files and printing). Built and tested on desktop browsers, waiting for the owner's phone test and a ruler check of a printed sheet. Don't start M3 without a go-ahead.
+**Current milestone: M3** (background). Built and tested on desktop browsers, waiting for the owner to try 10 or more photos and run it on the iPhone. M2's phone test and ruler check are open too. Don't start M4 without a go-ahead.
 
 https://id-snip.pages.dev is Cloudflare Pages and redeploys on every push.
 
@@ -41,3 +41,4 @@ https://id-snip.pages.dev is Cloudflare Pages and redeploys on every push.
 - When a decision changes, update the PRD and its decision log in the same commit.
 - The repo is public: never commit photos of friends or family.
 - Never save signatures between sessions.
+- Warnings never block a download. Only sourced rules get "Doesn't match".

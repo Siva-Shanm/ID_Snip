@@ -12,6 +12,8 @@ export interface PhotoPreset {
   /** Size on paper, when the rules only cover an upload. */
   printMm?: Sourced<Size>;
   outputPx: Sourced<Size>;
+  /** Smallest size we'd save when the rules leave the pixels open, so a small photo isn't enlarged for nothing. */
+  minPx?: Sourced<Size>;
   dpi: number;
   background: Sourced<{ name: string; hex: string }>;
   formats: Sourced<FileFormat[]>;

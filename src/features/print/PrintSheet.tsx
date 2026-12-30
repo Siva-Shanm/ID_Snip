@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Header } from '../../app/App';
 import { engine } from '../../app/engine';
-import { aspectOf, useApp } from '../../app/store';
+import { useApp } from '../../app/store';
 import { MAX_SHEET_PIXELS } from '../../config/thresholds';
-import { hasBlank } from '../../engine/geometry/crop';
 import { cutLines, layoutSheet, RULER_MM, rulerLines, type Sheet } from '../../engine/print/layout';
 import type { Size } from '../../engine/types';
 import { printSize } from '../../presets/presets';
 import { Choice, Heading, Steps } from '../../ui/controls';
 import { Icon } from '../../ui/icons';
 import { text } from '../../ui/text';
-import { idOf } from '../crop/Editor';
+import { useRows } from '../checks/rows';
+import { idOf, returnTo } from '../crop/Editor';
 import css from '../crop/Editor.module.css';
 import { SaveButtons } from '../export/SaveButtons';
 import { useMade } from '../export/useMade';
@@ -30,7 +30,7 @@ export function PrintSheet() {
   const sane = size.width >= 20 && size.height >= 20 && size.width <= 600 && size.height <= 600;
   const sheet = layoutSheet({ paper: sane ? size : { width: 20, height: 20 }, photo: mm, margin, gap: space.gap, copies, ruler: paper === 'a4' });
   const pixels = (d: number) => (size.width / 25.4) * d * (size.height / 25.4) * d, tooFine = pixels(600) > MAX_SHEET_PIXELS, used = tooFine ? 300 : dpi;
-  const count = sheet.places.length, ok = !!photo && !!preset && sane && count > 0 && !hasBlank(edit.geometry, photo, aspectOf(preset)) && (format === 'pdf' || pixels(used) <= MAX_SHEET_PIXELS);
+  const count = sheet.places.length, ok = !!photo && !!preset && sane && count > 0 && (format === 'pdf' || pixels(used) <= MAX_SHEET_PIXELS);
 
   useEffect(() => {
     if (!photo || !preset) return;
@@ -43,6 +43,7 @@ export function PrintSheet() {
   const made = useMade(ok ? JSON.stringify([idOf(edit), sheet, lines, format, used]) : undefined,
     () => engine().printSheet({ state: edit, photo: mm, sheet, lines, format, dpi: used, background: preset!.background.value.hex, note: t.rulerNote }),
     () => `idsnip-sheet-${preset!.country === 'XX' ? 'custom' : preset!.id}-${paper === 'photo' ? '4x6' : paper === 'a4' ? 'a4' : `${size.width}x${size.height}`}`, 300);
+  const checked = useRows({ is: 'idle' }, 'jpg', () => undefined);
   if (!photo || !preset) return null;
   const number = (value: number, set: (v: number) => void) => ({ type: 'number', inputMode: 'decimal' as const, min: 0, max: 50, step: 'any', value, onChange: (e: { target: { value: string } }) => set(Math.min(50, Math.max(0, Number(e.target.value)))) });
   return (
@@ -69,7 +70,7 @@ export function PrintSheet() {
           <details><summary>{t.spacing}</summary><div className={css.two} style={{ paddingTop: 8 }}><label className="field">{t.margin}<input {...number(margin, (v) => setSpace({ ...space, margin: v }))} /></label><label className="field">{t.gap}<input {...number(space.gap, (gap) => setSpace({ ...space, gap }))} /></label></div></details>
           {made.is === 'failed' && <p className="notice">{text.errors.exportFailed}</p>}
           <section><h3 style={{ marginBottom: 8 }}>{t.how}</h3><Steps items={t.steps[format]} />{sheet.ruler && <p className="small" style={{ marginTop: 8 }}>{t.ruler}</p>}</section>
-          <div className={css.bottom}><SaveButtons made={made} /></div>
+          <div className={css.bottom}>{checked.off.length > 0 && <div className="alert" role="status" style={{ marginBottom: 12 }}><strong>{text.checks.offCount(checked.off.length, preset.label)}</strong> {checked.off.map((r) => r.name.toLowerCase()).join(', ')}.</div>}<SaveButtons made={made} wait={checked.busy} problems={{ title: text.checks.offCount(checked.off.length, preset.label), list: checked.off, fix: { label: t.goFix, run: () => { returnTo('check'); history.back(); } } }} /></div>
         </div>
       </div>
     </div>

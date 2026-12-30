@@ -3,7 +3,7 @@ import { MIME } from '../../engine/types';
 import type { ExportResult } from '../../workers/engine.worker';
 
 export interface Done<R extends ExportResult = ExportResult> { is: 'done'; result: R; file: File; url: string; /** The picture to show. A PDF can't be shown in the page. */ picture: string }
-export type Made<R extends ExportResult = ExportResult> = { is: 'idle' | 'blank' | 'failed' } | { is: 'working'; last?: Done<R> } | Done<R>;
+export type Made<R extends ExportResult = ExportResult> = { is: 'idle' | 'failed' } | { is: 'working'; last?: Done<R> } | Done<R>;
 
 /**
  * Makes the real file whenever `key` changes, so what's shown is exactly what gets saved.

@@ -19,7 +19,7 @@ export async function isPackReady(id: PackId): Promise<boolean> {
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((v) => v.toString(16).padStart(2, '0')).join('');
 
 /** Downloads what's missing. A file is only stored once complete and hash-checked, so a retry picks up where it stopped. */
-export async function downloadPack(id: PackId, onProgress: (share: number) => void): Promise<void> {
+export async function downloadPack(id: PackId, onProgress: (share: number) => void, wanted: () => boolean = () => true): Promise<void> {
   const cache = await caches.open(cacheName(id));
   const total = packBytes(id);
   let done = 0;
@@ -31,6 +31,7 @@ export async function downloadPack(id: PackId, onProgress: (share: number) => vo
       let n = 0;
       const reader = res.body.getReader();
       for (let r = await reader.read(); !r.done; r = await reader.read()) {
+        if (!wanted()) { void reader.cancel(); throw new Error('cancelled'); }
         if (n + r.value.length > bytes.length) throw new Error('wrong-size');
         bytes.set(r.value, n);
         n += r.value.length;
@@ -55,4 +56,9 @@ export const deletePacks = async () => { await Promise.all(PACK_IDS.map((id) => 
 export const onMobileData = () => {
   const c = (navigator as { connection?: { type?: string; saveData?: boolean } }).connection;
   return c?.type === 'cellular' || c?.saveData === true;
+};
+/** For downloads nobody asked for. A phone that doesn't say what it's on might be using paid data. */
+export const surelyNotMobileData = () => {
+  const c = (navigator as { connection?: { type?: string } }).connection;
+  return !onMobileData() && (c?.type === 'wifi' || c?.type === 'ethernet' || !matchMedia('(pointer: coarse)').matches);
 };

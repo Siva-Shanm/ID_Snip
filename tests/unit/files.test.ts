@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join as path } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { runChecks, type Measured } from '../../src/engine/checks/checks';
+import { runChecks, type Check, type Measured } from '../../src/engine/checks/checks';
 import { makePdf } from '../../src/engine/encode/pdf';
 import { lowestGoodQuality, pickTiles, ssim } from '../../src/engine/encode/similarity';
 import { encodeToLimitsFast } from '../../src/engine/encode/target';
@@ -14,6 +14,7 @@ import { orientationTiff, readOrientation } from '../../src/engine/metadata/tiff
 import { layoutSheet, rulerLines } from '../../src/engine/print/layout';
 import { cleanSignature, DEFAULT_LOOK, inkBounds, inkMask } from '../../src/engine/signature/clean';
 import { NO_ADJUST, type EditState, type Face } from '../../src/engine/types';
+import { CLEAR, newBackdrop } from '../../src/engine/cutout/mask';
 
 const fixture = (n: string) => new Uint8Array(readFileSync(path(import.meta.dirname, '../fixtures', n)));
 const has = (b: Uint8Array, s: string) => Buffer.from(b).includes(s);
@@ -147,8 +148,9 @@ describe('checks', () => {
   const face: Face = { eyes: [{ x: 0.4, y: 0.42 }, { x: 0.6, y: 0.42 }], chin: { x: 0.5, y: 0.85 }, forehead: { x: 0.5, y: 0.25 }, box: { x: 0.3, y: 0.2, width: 0.4, height: 0.65 }, look: { blink: 0.1, open: 0.01, smile: 0.1 }, turn: { yaw: 2, pitch: 3 } };
   const state: EditState = { adjust: NO_ADJUST, geometry: { rotateQuarter: 0, straightenDeg: 0, flipX: false, crop: { cx: 0.5, cy: 0.5, height: 1 } }, head: { crown: { x: 0.5, y: 0.1 }, chin: { x: 0.5, y: 0.85 }, source: 'manual' } };
   const measured: Measured = { sharpness: 100, sides: 1.1, glare: 0, shadow: 0, backdrop: { distance: 10, spread: 4 } };
-  const run = (over: { state?: Partial<EditState>; face?: Face | null; measured?: Measured } = {}) =>
-    Object.fromEntries(runChecks({ state: { ...state, ...over.state }, src, out, face: over.face === null ? undefined : (over.face ?? face), measured: over.measured ?? measured, head: { min: 0.7, max: 0.8 }, official: true, anyBackground: false }).map((c) => [c.id, c.why ?? c.verdict]));
+  const run = (over: { state?: Partial<EditState>; face?: Face | null; measured?: Measured; rule?: boolean; seeThrough?: boolean } = {}) =>
+    Object.fromEntries(list(over).map((c) => [c.id, c.why ?? c.verdict]));
+  const list = (over: Parameters<typeof run>[0] = {}): Check[] => (runChecks({ state: { ...state, ...over.state }, src, out, face: over.face === null ? undefined : (over.face ?? face), measured: over.measured ?? measured, head: { min: 0.7, max: 0.8 }, official: true, anyBackground: false, rules: { head: true, background: over.rule ?? true }, seeThrough: over.seeThrough }));
   it('is happy with a good photo', () => { expect(new Set(Object.values(run()))).toEqual(new Set(['ok'])); });
   it('says so when it can’t tell', () => { expect(run({ face: null, measured: {}, state: { head: undefined } })).toMatchObject({ head: 'unknown', eyes: 'unknown', blur: 'unknown', background: 'unknown', resolution: 'ok' }); });
   it('notices what is wrong', () => {
@@ -156,6 +158,19 @@ describe('checks', () => {
     expect(run({ state: { geometry: { ...state.geometry, straightenDeg: 6 } } }).tilt).toBe('lean');
     expect(run({ state: { geometry: { ...state.geometry, flipX: true } } })).toMatchObject({ edits: 'flipped', tilt: 'ok', centre: 'ok' });
     expect(run({ measured: { sharpness: 1, sides: 3, glare: 0, shadow: 0, backdrop: { distance: 200, spread: 3 } } })).toMatchObject({ blur: 'soft', light: 'uneven', background: 'colour' });
-    expect(run({ state: { geometry: { ...state.geometry, crop: { cx: 0.6, cy: 0.5, height: 0.5 } } } })).toMatchObject({ centre: 'off', resolution: 'small', head: 'big' });
+    expect(run({ state: { geometry: { ...state.geometry, crop: { cx: 0.6, cy: 0.5, height: 0.3 } } } })).toMatchObject({ centre: 'off', resolution: 'small', head: 'big' });
+  });
+  it('tells a broken rule from a hint', () => {
+    const verdict = (id: string, over: Parameters<typeof run>[0]) => list(over).find((c) => c.id === id)?.verdict;
+    const wall = { ...measured, backdrop: { distance: 200, spread: 3 } }, tight = { geometry: { ...state.geometry, crop: { cx: 0.5, cy: 0.5, height: 0.8 } } }, wide = { geometry: { ...state.geometry, crop: { cx: 0.5, cy: 0.4, height: 1 } } };
+    expect(verdict('background', { measured: wall })).toBe('off');
+    expect(verdict('background', { measured: wall, rule: false })).toBe('look');
+    expect(verdict('head', { state: tight })).toBe('off');
+    expect(verdict('eyes', { face: { ...face, look: { blink: 0.9, open: 0, smile: 0 } } })).toBe('look');
+    expect(verdict('blank', { state: wide })).toBe('off');
+    // A new background fills the space above the head.
+    expect(verdict('blank', { state: { ...wide, backdrop: newBackdrop('#FFFFFF') } })).toBeUndefined();
+    expect(verdict('background', { seeThrough: true, state: { backdrop: newBackdrop(CLEAR) } })).toBe('off');
+    expect(verdict('background', { seeThrough: false, state: { backdrop: newBackdrop(CLEAR) } })).toBe('ok');
   });
 });

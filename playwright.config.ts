@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 const local = '/opt/pw-browsers/chromium'; // preinstalled in the cloud container
 const chromium = existsSync(local) ? { launchOptions: { executablePath: local } } : {};
 export default defineConfig({
-  testDir: 'tests/e2e', fullyParallel: true, timeout: 45_000, forbidOnly: !!process.env.CI, reporter: 'list',
+  testDir: 'tests/e2e', fullyParallel: true, timeout: 120_000, forbidOnly: !!process.env.CI, reporter: 'list',
   workers: process.env.CI ? 2 : 4,
   projects: [
     { name: 'chromium-phone', use: { ...devices['Pixel 7'], viewport: { width: 360, height: 740 }, ...chromium } },
