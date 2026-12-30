@@ -468,6 +468,7 @@ As built in M2: these modes live in the compress flow. ID photos always use the 
 - Write the correct DPI: JFIF density for JPG, `pHYs` for PNG. WebP has no standard field for it.
 - Filenames: `idsnip-<preset>-<width>x<height>.<ext>`. Never include a person's name.
 - Preview the real encoded file, with its real size, before saving.
+- Desktop Firefox saves WebP and PDF files and also opens them in a new tab. That's its default, not ours.
 
 ### 8.6 Print sheet (F11)
 
