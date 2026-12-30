@@ -19,8 +19,18 @@ export const HISTORY_LIMIT = 60;
 export const MAX_ENLARGE = 2;
 
 // Background
-/** Below this share a pixel is all wall, and above one minus this it's all person. */
-export const TIGHT = 0.06;
+/** Below the first share a pixel is all wall, and above the second it's all person. */
+export const TIGHT = { from: 0.08, to: 0.94 };
+/** Half the side of the closer look at the head, in head heights. */
+export const CLOSE_REACH = 0.95;
+/** Photos with less detail than this many times what the model takes in get a third, softened look. */
+export const SOFT_LOOK_BELOW = 1.5;
+/** Further than this from the solid outline, in head heights, the wide and the close look have to agree. */
+export const AGREE_BEYOND = 0.015;
+/** Nothing further out than this is kept, in head heights. */
+export const STRAY_REACH = 0.11;
+/** Anything at least this solid that isn't joined to the person is dropped. */
+export const LOOSE_PIECE = 0.2;
 /** Half the side of the square cut out around the head, in head heights. */
 export const CUTOUT_REACH = 1.5;
 /** The head ends where less than this share of its width is still filled. */

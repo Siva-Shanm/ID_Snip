@@ -1,4 +1,3 @@
-import { TIGHT } from '../../config/thresholds';
 import type { Point, Size } from '../types';
 
 /** Shares of the photo, before any rotation. */
@@ -41,9 +40,6 @@ export function boxBlur(src: Float32Array, w: number, h: number, n: number, r: n
   return out;
 }
 
-/** The model leaves a faint haze in both directions. This pushes nearly-empty to empty and nearly-full to full. */
-export const tighten = (v: number) => clamp((v - TIGHT) / (1 - 2 * TIGHT), 0, 1);
-
 export function turnBack(a: Float32Array, w: number, h: number, quarter: number): { data: Float32Array } & Size {
   if (!quarter) return { data: a, width: w, height: h };
   const size = quarter % 2 ? { width: h, height: w } : { width: w, height: h }, data = new Float32Array(a.length);
@@ -53,20 +49,6 @@ export function turnBack(a: Float32Array, w: number, h: number, quarter: number)
     data[y * size.width + x] = a[Y * w + X]!;
   }
   return { data, ...size };
-}
-
-/** Doubles the size, smoothly, so brush strokes and edges have room for detail. */
-export function double(a: Float32Array, w: number, h: number): { alpha: Uint8Array<ArrayBuffer> } & Size {
-  const W = w * 2, H = h * 2, alpha = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++) {
-    const v = clamp((y + 0.5) / 2 - 0.5, 0, h - 1), y0 = Math.floor(v), y1 = Math.min(h - 1, y0 + 1), fy = v - y0;
-    for (let x = 0; x < W; x++) {
-      const u = clamp((x + 0.5) / 2 - 0.5, 0, w - 1), x0 = Math.floor(u), x1 = Math.min(w - 1, x0 + 1), fx = u - x0;
-      const top = a[y0 * w + x0]! * (1 - fx) + a[y0 * w + x1]! * fx, low = a[y1 * w + x0]! * (1 - fx) + a[y1 * w + x1]! * fx;
-      alpha[y * W + x] = Math.round(tighten(top * (1 - fy) + low * fy) * 255);
-    }
-  }
-  return { alpha, width: W, height: H };
 }
 
 /** Edge sliders first, then the brush, so touch-ups always win. */

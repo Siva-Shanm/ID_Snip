@@ -3,9 +3,10 @@ import initOxipng, { optimise } from '@jsquash/oxipng/codec/pkg/squoosh_oxipng.j
 import encodePng from '@jsquash/png/encode';
 import encodeWebp from '@jsquash/webp/encode';
 import * as Comlink from 'comlink';
-import { LOW_QUALITY, MAX_JPEG_QUALITY, PRINT_DPI, PRINT_QUALITY, QUALITY_RANGE, SAME_LOOK, SAMPLE_ABOVE, SAMPLE_TILE, SUGGEST_QUALITY } from '../config/thresholds';
+import { LOW_QUALITY, MAX_JPEG_QUALITY, PRINT_DPI, PRINT_QUALITY, QUALITY_RANGE, SAME_LOOK, SAMPLE_ABOVE, SAMPLE_TILE, SUGGEST_QUALITY, SOFT_LOOK_BELOW } from '../config/thresholds';
 import { covers, cutoutArea, findCrown, modelSize } from '../engine/cutout/area';
-import { CLEAR, double, newBackdrop, placeOn, rgb, turnBack, type Area, type Cutout } from '../engine/cutout/mask';
+import { closeArea, combine, soften, type Matte } from '../engine/cutout/combine';
+import { CLEAR, newBackdrop, placeOn, rgb, turnBack, type Area, type Cutout } from '../engine/cutout/mask';
 import { backdrop, edge, faceRect, lighting, sharpness, type Measured } from '../engine/checks/checks';
 import type { SniffedType } from '../engine/decode/sniff';
 import { makePdf } from '../engine/encode/pdf';
@@ -63,28 +64,19 @@ const engine = {
     return f.find(p, size(p));
   },
 
-  /** The part of the photo the cutout model should see, turned upright. */
-  cutoutInput({ geometry: g, aspect, head }: { geometry: Geometry; aspect: number; head?: Head }): { px: ImageData; area: Area } {
-    const p = need(), src = size(p), area = cutoutArea(g, src, aspect, head), out = modelSize(area, src, g.rotateQuarter);
-    // In two steps when shrinking a lot, or fine hair turns into noise in some browsers.
-    const w = area.width * src.width, h = area.height * src.height, upright = g.rotateQuarter % 2 ? { w: out.height, h: out.width } : { w: out.width, h: out.height };
-    let from: CanvasImageSource = p, at = [area.x * src.width, area.y * src.height, w, h] as const;
-    if (w > upright.w * 2) {
-      const half = new OffscreenCanvas(upright.w * 2, upright.h * 2), c = half.getContext('2d')!;
-      c.imageSmoothingQuality = 'high'; c.drawImage(p, ...at, 0, 0, half.width, half.height);
-      from = half; at = [0, 0, half.width, half.height];
-    }
-    const c = new OffscreenCanvas(out.width, out.height), ctx = c.getContext('2d', { willReadFrequently: true })!;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.translate(out.width / 2, out.height / 2); ctx.rotate((g.rotateQuarter * Math.PI) / 2);
-    ctx.drawImage(from, ...at, -upright.w / 2, -upright.h / 2, upright.w, upright.h);
-    return { px: ctx.getImageData(0, 0, out.width, out.height), area };
+  /** The parts of the photo the cutout model should see, turned upright: a wide one, usually a closer one of the head, and a softened one for small photos. */
+  cutoutInput({ geometry: g, aspect, head }: { geometry: Geometry; aspect: number; head?: Head }): Look[] {
+    const src = size(need()), area = cutoutArea(g, src, aspect, head), close = head && closeArea(area, src, head);
+    const looks: Look[] = [{ kind: 'wide', area, px: upright(area, g.rotateQuarter) }], wide = looks[0]!.px;
+    if (close) looks.push({ kind: 'close', area: close, px: upright(close, g.rotateQuarter) });
+    if (Math.min(area.width * src.width, area.height * src.height) < Math.min(wide.width, wide.height) * SOFT_LOOK_BELOW) looks.push({ kind: 'soft', area, px: new ImageData(soften(wide), wide.width, wide.height) });
+    return looks;
   },
   /** Keeps the cutout here for exports, and hands back a copy for the preview along with the real top of the head. */
-  keepCutout({ matte, width, height, quarter, area, face }: { matte: Float32Array; width: number; height: number; quarter: number; area: Area; face?: Face }): { cutout: Cutout; head?: Head } {
-    const back = turnBack(matte, width, height, quarter);
-    cutout = { ...double(back.data, back.width, back.height), area };
-    return { cutout, head: face && findCrown(cutout, face, size(need())) };
+  keepCutout({ looks, quarter, head, face }: { looks: { kind: Look['kind']; data: Float32Array; width: number; height: number; area: Area }[]; quarter: number; head?: Head; face?: Face }): { cutout: Cutout; head?: Head } {
+    const src = size(need()), mattes = Object.fromEntries(looks.map((l) => [l.kind, { ...turnBack(l.data, l.width, l.height, quarter), area: l.area }])) as { wide: Matte; close?: Matte; soft?: Matte };
+    cutout = combine(mattes, head, src);
+    return { cutout, head: face && findCrown(cutout, face, src) };
   },
 
   async decodeHeic(file: Blob): Promise<ImageBitmap> {
@@ -215,6 +207,23 @@ const engine = {
 };
 
 /** Encodes to the limits. The DPI and any PDF wrapper go on inside the search, so the size that's checked is the size that's saved. */
+export interface Look { kind: 'wide' | 'close' | 'soft'; area: Area; px: ImageData }
+/** One part of the photo at the size the model wants. */
+function upright(area: Area, quarter: number): ImageData {
+  const p = need(), src = size(p), out = modelSize(area, src, quarter), w = area.width * src.width, h = area.height * src.height, up = quarter % 2 ? { w: out.height, h: out.width } : { w: out.width, h: out.height };
+  let from: CanvasImageSource = p, at = [area.x * src.width, area.y * src.height, w, h] as const;
+  // In two steps when shrinking a lot, or fine hair turns into noise in some browsers.
+  if (w > up.w * 2) {
+    const half = new OffscreenCanvas(up.w * 2, up.h * 2), c = half.getContext('2d')!;
+    c.imageSmoothingQuality = 'high'; c.drawImage(p, ...at, 0, 0, half.width, half.height);
+    from = half; at = [0, 0, half.width, half.height];
+  }
+  const c = new OffscreenCanvas(out.width, out.height), ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.translate(out.width / 2, out.height / 2); ctx.rotate((quarter * Math.PI) / 2);
+  ctx.drawImage(from, ...at, -up.w / 2, -up.h / 2, up.w, up.h);
+  return ctx.getImageData(0, 0, out.width, out.height);
+}
 async function save(image: ImageData, dpi: number, format: FileFormat, limits: Limits): Promise<ExportResult> {
   if (format === 'png') {
     const bytes = setPngDpi(new Uint8Array(await encodePng(image)), dpi), { width, height, dpi: written } = readPng(bytes);

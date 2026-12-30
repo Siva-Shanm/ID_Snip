@@ -15,12 +15,12 @@ const flag = (on: boolean) => { try { if (on) localStorage.setItem(FLAG, '1'); e
 addEventListener('pagehide', () => flag(false));
 const died = () => { try { return localStorage.getItem(FLAG) === '1'; } catch { return false; } };
 
-const runModel = (px: ImageData) => new Promise<Float32Array>((ok, no) => {
+const runModel = (looks: ImageData[]) => new Promise<Float32Array[]>((ok, no) => {
   worker = new Worker(new URL('../../workers/cutout.worker.ts', import.meta.url), { type: 'module' });
   stop = () => no(new Error('cancelled'));
-  worker.onmessage = ({ data }: MessageEvent<{ matte?: Float32Array; error?: string }>) => (data.matte ? ok(data.matte) : no(new Error(data.error)));
+  worker.onmessage = ({ data }: MessageEvent<{ mattes?: Float32Array[]; error?: string }>) => (data.mattes ? ok(data.mattes) : no(new Error(data.error)));
   worker.onerror = (e) => no(new Error(e.message || 'worker'));
-  worker.postMessage({ px }, [px.data.buffer]);
+  worker.postMessage({ looks }, looks.map((px) => px.data.buffer));
 }).finally(() => { worker?.terminate(); worker = stop = undefined; });
 
 /** Cuts the person out for the current crop. True once the cutout is ready. */
@@ -38,12 +38,12 @@ async function cut(agreed: boolean): Promise<boolean> {
     if (!current()) return false;
     set({ cutting: { is: 'working' } });
     const { preset, edit, faces, faceIndex, face: status } = get(), face = status.is === 'several' ? undefined : faces[faceIndex], quarter = edit.geometry.rotateQuarter;
-    const { px, area } = await engine().cutoutInput({ geometry: edit.geometry, aspect: aspectOf(preset!), head: edit.head });
+    const looks = await engine().cutoutInput({ geometry: edit.geometry, aspect: aspectOf(preset!), head: edit.head });
     if (!current()) return false;
     flag(true);
-    const { width, height } = px, matte = await runModel(px);
+    const sizes = looks.map(({ kind, area, px: { width, height } }) => ({ kind, area, width, height })), mattes = await runModel(looks.map((l) => l.px));
     if (!current()) return false;
-    const { cutout, head } = await engine().keepCutout(Comlink.transfer({ matte, width, height, quarter, area, face }, [matte.buffer]));
+    const { cutout, head } = await engine().keepCutout(Comlink.transfer({ looks: mattes.map((data, i) => ({ data, ...sizes[i]! })), quarter, head: edit.head, face }, mattes.map((m) => m.buffer as ArrayBuffer)));
     if (!current()) return false;
     set({ cutout, cutting: { is: 'idle' } });
     if (head) useMeasured(head);

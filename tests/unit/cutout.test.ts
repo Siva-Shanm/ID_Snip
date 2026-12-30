@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { covers, cutoutArea, findCrown, modelSize } from '../../src/engine/cutout/area';
+import { closeArea, combine, distance, soften, type Matte } from '../../src/engine/cutout/combine';
 import { modelInput } from '../../src/engine/cutout/input';
-import { CLEAR, double, finishMask, newBackdrop, placeOn, removeSpill, rgb, turnBack, type Cutout } from '../../src/engine/cutout/mask';
+import { CLEAR, finishMask, newBackdrop, placeOn, removeSpill, rgb, turnBack, type Cutout } from '../../src/engine/cutout/mask';
 import { autoAlign } from '../../src/engine/geometry/crop';
 import { enlarge } from '../../src/engine/render/enlarge';
 import { NO_ADJUST, type Face } from '../../src/engine/types';
@@ -46,7 +47,6 @@ describe('mask', () => {
     expect([...turnBack(Float32Array.from([6, 5, 4, 3, 2, 1]), w, h, 2).data]).toEqual([...a]);
     expect([...turnBack(Float32Array.from([3, 6, 2, 5, 1, 4]), h, w, 3).data]).toEqual([...a]);
   });
-  it('drops the model’s haze when doubling', () => { const d = double(Float32Array.from([0.04, 0.04, 0.97, 0.97]), 2, 2); expect(d).toMatchObject({ width: 4, height: 4 }); expect(d.alpha[0]).toBe(0); expect(d.alpha[15]).toBe(255); });
 });
 
 describe('new background', () => {
@@ -89,6 +89,48 @@ describe('where to cut', () => {
     expect(findCrown(cut, face, src)).toBeUndefined();
     expect(findCrown({ ...headAt(0.2), alpha: new Uint8Array(50_000) }, face, src)).toBeUndefined();
   });
+});
+
+describe('two looks at the person', () => {
+  const S = { width: 1000, height: 1000 }, all = { x: 0, y: 0, width: 1, height: 1 }, head = { crown: { x: 0.5, y: 0.3 }, chin: { x: 0.5, y: 0.7 }, source: 'manual' as const };
+  type Spot = [x: number, y: number, r: number, v: number];
+  /** A head in the middle, plus round spots. */
+  const look = (spots: Spot[], area = all, size = 100): Matte => {
+    const data = new Float32Array(size * size);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const X = area.x + ((x + 0.5) / size) * area.width, Y = area.y + ((y + 0.5) / size) * area.height; for (const [cx, cy, r, v] of [[0.5, 0.5, 0.2, 1] as Spot, ...spots]) if (Math.hypot(X - cx, Y - cy) < r) data[y * size + x] = Math.max(data[y * size + x]!, v); }
+    return { width: size, height: size, data, area };
+  };
+  const near = closeArea(all, S, head)!, at = (c: Cutout, x: number, y: number) => c.alpha[Math.floor(y * c.height) * c.width + Math.floor(x * c.width)]!;
+  it('looks closer at the head, unless it already did', () => {
+    expect(near.width).toBeCloseTo(0.76); expect(near.x).toBeCloseTo(0.12);
+    expect(closeArea({ x: 0.1, y: 0.1, width: 0.8, height: 0.8 }, S, head)).toBeUndefined();
+  });
+  it('drops loose pieces, and blobs only the close look saw', () => {
+    const c = combine({ wide: look([[0.8, 0.45, 0.04, 0.9]]), close: look([[0.8, 0.45, 0.04, 0.9], [0.24, 0.5, 0.08, 1]], near) }, head, S);
+    expect(at(c, 0.8, 0.45)).toBe(0); expect(at(c, 0.2, 0.5)).toBe(0); expect(at(c, 0.5, 0.5)).toBe(255); expect(at(c, 0.36, 0.5)).toBe(255);
+  });
+  it('keeps shoulders that are joined, and takes edge detail from the close look', () => {
+    const c = combine({ wide: look([[0.5, 0.95, 0.27, 1]]), close: look([[0.5, 0.95, 0.27, 1], [0.5, 0.3, 0.012, 1]], near, 200) }, head, S);
+    expect(at(c, 0.3, 0.95)).toBe(255); expect(at(c, 0.5, 0.294)).toBeGreaterThan(50);
+  });
+  it('lets a softened look outvote a blob the others both fell for', () => {
+    const blob: Spot[] = [[0.78, 0.5, 0.1, 1]], wide = look(blob), close = look(blob, near);
+    expect(at(combine({ wide, close }, head, S), 0.82, 0.5)).toBe(255);
+    const c = combine({ wide, close, soft: look([]) }, head, S);
+    expect(at(c, 0.82, 0.5)).toBe(0); expect(at(c, 0.68, 0.5)).toBe(255);
+  });
+  it('softens every colour evenly', () => {
+    const data = new Uint8ClampedArray(9 * 9 * 4).fill(100); data[40 * 4] = 255;
+    const out = soften({ data, width: 9, height: 9 });
+    expect(out[40 * 4]!).toBeLessThan(140); expect(out[41 * 4]!).toBeGreaterThan(100); expect(out[40 * 4 + 1]).toBe(100); expect(out[0]).toBe(100);
+  });
+  it('drops nobody when it doesn’t know whose photo it is, or missed the face', () => {
+    expect(at(combine({ wide: look([[0.85, 0.5, 0.05, 1]]) }, undefined, S), 0.85, 0.5)).toBe(255);
+    const none = { ...look([]), data: new Float32Array(10_000) }; none.data[5050] = 0.5; none.data[9000] = 1;
+    expect(at(combine({ wide: none }, head, S), 0.005, 0.905)).toBeGreaterThan(100);
+  });
+  it('drops the model’s haze', () => { const m = look([]); m.data.fill(0.05, 0, 100); expect(at(combine({ wide: m }, undefined, S), 0.5, 0)).toBe(0); });
+  it('measures distance', () => { const on = new Uint8Array(100); on[55] = 1; const d = distance(on, 10, 10); expect(d[55]).toBe(0); expect(d[58]).toBe(3); expect(d[77]).toBeCloseTo(2 * Math.SQRT2); });
 });
 
 describe('small photos', () => {

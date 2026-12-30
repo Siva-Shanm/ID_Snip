@@ -515,12 +515,14 @@ One tool. Remove the background, then choose what goes behind.
 - Edge touch-up: keep and erase brushes, size, softness, zoom, and undo.
 - Edge feather and shift sliders.
 - As built in M3: the model sees only the area around the head, at about 512 px on the short side. It runs in its own worker, which is closed after each photo to free memory. Cancel closes it early.
+- As built in M3: the model looks more than once. A wide look finds the person, a closer one of the head does the hair and ears, and photos with little detail get a third, softened look. The close look is trusted right along the outline, further out all of them must agree, and pieces not joined to the person are dropped. This removed blurry lights that one look had kept in small, compressed copies.
+- Known weak spot: hair in nearly the same colour as what's behind it can still come out pale. The Keep brush fixes it.
 - As built in M3: the wall's colour is estimated around each soft edge and taken out (a fast version of blur-fusion foreground estimation). A colour-guided filter was tried too and left specks, so it isn't used.
 - As built in M3: if the crop moves past what was cut out, it cuts again by itself.
 - If the page died during a cutout, it doesn't start by itself next time.
 - **Remove colour spill:** a photo taken against a green wall leaves green edges in hair. Correct edge colours before compositing.
 - Runs in a Web Worker with progress and Cancel.
-- Target time: under 5 s on a mid-range phone, under 2 s on a laptop [TUNE].
+- Target time: under 5 s on a mid-range phone, under 2 s on a laptop [TUNE]. Not met on the build machine: about 6 s with two looks and 8 to 9 s with three, where one look took 3 to 4 s. Not measured on a phone yet.
 
 **Warning for official presets**, shown on the Background tab and again in the checks. The app never changes the background without a tap:
 
@@ -987,6 +989,7 @@ README should cover: what it does, a live demo, screenshots, how the KB targetin
 | Small photos are saved with fewer pixels when the rules leave that open | Kuwait's pixel sizes are our own choice, so enlarging to reach them only added blur and a warning | Always 800 × 1000 and 600 × 900 |
 | Enlarging up to 200% is stated, not warned about | India fixes 630 × 810, and moderate enlarging looked fine | A warning at 101% |
 | MODNet at half precision, not the multiclass segmenter | Cleaner on 18 portraits | One runtime less, with worse edges |
+| Two or three looks per cutout, not one | Owner asked for cleaner cutouts, 30 December 2026. Removes stray blobs and halos | One look, about twice as fast |
 | Top of the head measured from the cutout | Removes the guess, and most of the manual work | Always asking people to drag the line |
 | Name: IDSnip, for now | Owner's choice | Deadpan, Sit Still, Unsmile, Straightface and others were discussed |
 
