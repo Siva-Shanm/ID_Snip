@@ -1,6 +1,6 @@
 // Temporary: finds out why Playwright's Firefox stops drawing once a WebP is on screen.
 import { firefox } from '@playwright/test';
-import { face, test } from './helpers';
+import { fixture, test } from './helpers';
 import type { Page } from '@playwright/test';
 
 const frames = (page: Page) => Promise.race([
@@ -23,7 +23,7 @@ for (const [name, firefoxUserPrefs] of Object.entries(PREFS)) {
     p.on('console', (m) => console.log('DIAG console', m.text().slice(0, 150)));
     await p.goto(site.url);
     await p.getByRole('button', { name: 'Make a photo file smaller' }).click();
-    await p.locator('input[type=file]').last().setInputFiles(face);
+    await p.locator('input[type=file]').last().setInputFiles(fixture('astronaut.png'));
     await p.getByText('→').waitFor({ timeout: 15_000 }).catch(() => console.log('DIAG no result'));
     console.log('DIAG', name, 'app', await frames(p));
     await b.close();
