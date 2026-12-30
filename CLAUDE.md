@@ -25,7 +25,7 @@ https://id-snip.pages.dev is Cloudflare Pages and redeploys on every push. It se
 - `npm run build`: fetches hash-checked models, type-checks, builds `dist/`, checks file sizes
 - `npm run preview`: serves `dist/` at http://localhost:4173 with Cloudflare-like headers
 - `npm test`: unit tests. `npm run test:e2e -- --project chromium-phone`: browser tests, build first
-- GitHub Actions runs the browser tests in Chromium, Firefox and WebKit on every push
+- GitHub Actions runs the browser tests in Chromium, Firefox and WebKit on every push. Firefox opens a window, so without a screen use `xvfb-run -a`
 
 ## Where things are
 

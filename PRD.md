@@ -960,6 +960,7 @@ README should cover: what it does, a live demo, screenshots, how the KB targetin
 | Estimated, draggable crown in M1 | Face models stop at the forehead | Adding a 16 MB mask model to M1 |
 | MediaPipe pinned to 0.10.35 | Last stable version found without the telemetry endpoint | 1.x with only the CSP block |
 | Search the photo in sections if no face is found | The model misses heads under roughly a quarter of the picture | Asking people to stand closer |
+| Face finder falls back to the page | WebKit's worker had no WebGL in our tests, and MediaPipe needs it. The page freezes briefly instead | Worker only |
 | Name: IDSnip, for now | Owner's choice | Deadpan, Sit Still, Unsmile, Straightface and others were discussed |
 
 ---
