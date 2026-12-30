@@ -1,22 +1,26 @@
 import { create } from 'zustand';
 import { HISTORY_LIMIT } from '../config/thresholds';
+import type { SniffedType } from '../engine/decode/sniff';
 import { autoAlign, fitCentred, fitHead } from '../engine/geometry/crop';
 import { NO_ADJUST, type EditState, type Face, type HeadTarget, type Size } from '../engine/types';
 import type { PhotoPreset } from '../presets/types';
 import { DEFAULT_SETTINGS, type Settings } from '../storage/db';
 
-export type Screen = 'home' | 'custom' | 'add' | 'paste' | 'editor' | 'settings';
+export type Screen = 'home' | 'custom' | 'add' | 'paste' | 'editor' | 'print' | 'compress' | 'signature' | 'settings';
+export type Task = 'id' | 'compress' | 'signature';
+/** The file as it arrived, for jobs that must not re-encode it. */
+export interface Original extends Size { file: Blob; type: SniffedType; animated: boolean }
 export type FaceStatus = { is: 'idle' | 'ask' | 'finding' | 'found' | 'several' | 'none' | 'failed' | 'manual' } | { is: 'downloading'; share: number };
 export interface Photo extends Size { id: number; preview: HTMLCanvasElement }
 
 interface State {
-  screen: Screen; preset?: PhotoPreset; photo?: Photo; faces: Face[]; faceIndex: number; face: FaceStatus;
+  screen: Screen; task: Task; preset?: PhotoPreset; photo?: Photo; original?: Original; faces: Face[]; faceIndex: number; face: FaceStatus;
   edit: EditState; past: EditState[]; future: EditState[]; saved: boolean; exportedOnce: boolean;
   notices: string[]; error?: string; loading: boolean; settings: Settings;
 }
 const blank: EditState = { geometry: { rotateQuarter: 0, straightenDeg: 0, flipX: false, crop: { cx: 0.5, cy: 0.5, height: 1 } }, adjust: NO_ADJUST };
 export const useApp = create<State>(() => ({
-  screen: 'home', faces: [], faceIndex: 0, face: { is: 'idle' }, edit: blank, past: [], future: [], saved: true, exportedOnce: false, notices: [], loading: false, settings: DEFAULT_SETTINGS,
+  screen: 'home', task: 'id', faces: [], faceIndex: 0, face: { is: 'idle' }, edit: blank, past: [], future: [], saved: true, exportedOnce: false, notices: [], loading: false, settings: DEFAULT_SETTINGS,
 }));
 const { getState: get, setState: set } = useApp;
 
@@ -55,16 +59,22 @@ export function alignedEdit(): EditState {
   if (face) return { ...edit, ...autoAlign(face, photo, targetOf(preset), flipX) };
   return { ...edit, head: undefined, geometry: fitCentred({ ...blank.geometry, flipX }, photo, aspectOf(preset)) };
 }
-export function startEditing(photo: Photo, notices: string[]) {
-  set({ photo, notices, faces: [], faceIndex: 0, face: { is: 'idle' }, edit: blank, past: [], future: [], saved: true, loading: false, error: undefined });
+export function startEditing(photo: Photo, original: Original, notices: string[]) {
+  set({ photo, original, notices, faces: [], faceIndex: 0, face: { is: 'idle' }, edit: blank, past: [], future: [], saved: true, loading: false, error: undefined });
   set({ edit: alignedEdit() });
 }
 export function removePhoto() {
-  set({ photo: undefined, preset: undefined, faces: [], face: { is: 'idle' }, edit: blank, past: [], future: [], saved: true, notices: [] });
+  set({ photo: undefined, original: undefined, preset: undefined, faces: [], face: { is: 'idle' }, edit: blank, past: [], future: [], saved: true, notices: [] });
 }
+export function chooseTask(task: 'compress' | 'signature') {
+  set({ task, preset: undefined });
+  go(get().photo ? task : 'add');
+}
+/** Screens that need a photo, or a size as well, can't be reopened without them. */
+export const canShow = (screen: Screen) => (!['editor', 'print', 'compress', 'signature'].includes(screen) || !!get().photo) && (!['editor', 'print'].includes(screen) || !!get().preset);
 export function choosePreset(preset: PhotoPreset) {
   const { photo, edit } = get();
-  set({ preset });
+  set({ preset, task: 'id' });
   // Keep head lines the person has corrected by hand.
   if (photo && edit.head?.source === 'manual') set({ edit: { ...edit, geometry: fitHead(edit.geometry, photo, edit.head, targetOf(preset)) }, past: [], future: [] });
   else set({ edit: alignedEdit(), past: [], future: [] });

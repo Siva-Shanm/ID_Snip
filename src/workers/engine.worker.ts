@@ -1,23 +1,48 @@
 import encodeJpeg from '@jsquash/jpeg/encode';
+import initOxipng, { optimise } from '@jsquash/oxipng/codec/pkg/squoosh_oxipng.js';
 import encodePng from '@jsquash/png/encode';
+import encodeWebp from '@jsquash/webp/encode';
 import * as Comlink from 'comlink';
-import { checkLimits, encodeToLimits, type Limits, type LimitStatus } from '../engine/encode/target';
+import { LOW_QUALITY, MAX_JPEG_QUALITY, PRINT_DPI, PRINT_QUALITY, QUALITY_RANGE, SAME_LOOK, SAMPLE_ABOVE, SAMPLE_TILE, SUGGEST_QUALITY } from '../config/thresholds';
+import { backdrop, faceRect, lighting, sharpness, type Measured } from '../engine/checks/checks';
+import type { SniffedType } from '../engine/decode/sniff';
+import { makePdf } from '../engine/encode/pdf';
+import { cutTiles, lowestGoodQuality, luminance, pickTiles, ssim } from '../engine/encode/similarity';
+import { checkLimits, encodeToLimits, encodeToLimitsFast, type Limits, type LimitStatus } from '../engine/encode/target';
+import { cleanFile, readWebp } from '../engine/metadata/clean';
 import { readJpeg, setJpegDpi } from '../engine/metadata/jpeg';
 import { readPng, setPngDpi } from '../engine/metadata/png';
+import { cutLines, rulerLines, RULER_MM, type Sheet } from '../engine/print/layout';
 import { render } from '../engine/render/render';
-import type { EditState, Face, ImageFormat, Size } from '../engine/types';
+import { cleanSignature, inkBounds, inkMask, type SignatureLook } from '../engine/signature/clean';
+import { MIME, NO_ADJUST, type EditState, type Face, type FileFormat, type Geometry, type ImageFormat, type Size } from '../engine/types';
 import { createFaceFinder, type FaceFinder } from '../engine/vision/face';
 
+type Bytes = Uint8Array<ArrayBuffer>;
 export interface ExportRequest {
-  state: EditState; out: Size; dpi: number; format: ImageFormat; limits: Limits;
-  /** Colour behind transparent areas. JPG always needs one. */
+  state: EditState; out: Size; dpi: number; format: FileFormat; limits: Limits;
+  /** Colour behind transparent areas. JPG and PDF always need one. */
   background: string;
 }
 export interface ExportResult {
-  bytes: Uint8Array<ArrayBuffer>; format: ImageFormat; status: LimitStatus; quality?: number;
+  bytes: Bytes; format: FileFormat; status: LimitStatus; quality?: number;
   /** Read back from the finished file, not assumed. */
   width: number; height: number; dpi?: number;
+  /** The picture inside a PDF, which browsers can't show in the page. */
+  inside?: Bytes;
 }
+export interface CompressRequest {
+  mode: 'same' | 'exact' | 'limit'; format: ImageFormat; maxBytes?: number; longest?: number;
+  original: Blob; type: SniffedType; animated: boolean;
+}
+export interface CompressResult extends ExportResult {
+  /** The picture data was kept as it was, and only hidden details came off. */
+  untouched: boolean;
+  /** A longest side that would meet the limit without looking bad. */
+  suggest?: number;
+}
+export interface SheetRequest { state: EditState; photo: Size; sheet: Sheet; lines: boolean; format: 'pdf' | 'jpg'; dpi: number; background: string; note: string }
+export interface SignatureRequest { geometry: Geometry; out: Size; dpi: number; look: SignatureLook; format: 'jpg' | 'png'; limits: Limits }
 
 let photo: ImageBitmap | undefined;
 let heicFailures = 0; // browsers remember a failed import, so a retry needs a new address
@@ -45,18 +70,150 @@ const engine = {
 
   async exportPhoto({ state, out, dpi, format, limits, background }: ExportRequest): Promise<ExportResult> {
     const p = need();
-    const image = render(p, size(p), state, out, format === 'jpg' ? background : null);
-    if (format === 'png') {
-      const bytes = setPngDpi(new Uint8Array(await encodePng(image)), dpi);
-      const info = readPng(bytes);
-      return Comlink.transfer({ bytes, format, status: checkLimits(bytes.length, limits), width: info.width, height: info.height, dpi: info.dpi }, [bytes.buffer]);
+    return send(await save(render(p, size(p), state, out, format === 'jpg' || format === 'pdf' ? background : null), dpi, format, limits));
+  },
+
+  /** What the checks need to know about the picture itself. */
+  measure({ state, out, background, face }: { state: EditState; out: Size; background: string; face?: Face }): Measured {
+    const p = need(), image = render(p, size(p), state, out, background);
+    const wanted = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16)) as [number, number, number];
+    if (!face) return {};
+    const area = faceRect(face, state, size(p), out);
+    return { sharpness: sharpness(image, area), ...lighting(image, area), backdrop: backdrop(image, wanted, area.y + area.height) };
+  },
+
+  async compress(r: CompressRequest): Promise<CompressResult> {
+    const p = need();
+    // Animated files would lose their other frames, and HEIC can't be cleaned, so those two are always converted.
+    const cleaned = r.type === 'heic' || r.animated ? undefined : await r.original.arrayBuffer().then((b) => cleanFile(r.type, new Uint8Array(b))).catch(() => undefined);
+    const own = r.type === 'jpeg' ? 'jpg' : r.type === 'png' ? 'png' : 'webp';
+    const facts = (bytes: Bytes, format: ImageFormat): Pick<CompressResult, 'width' | 'height' | 'dpi'> => {
+      const { width, height, dpi } = format === 'jpg' ? readJpeg(bytes) : format === 'png' ? readPng(bytes) : { ...readWebp(bytes), dpi: undefined };
+      return { width, height, dpi };
+    };
+    const keep = (bytes: Bytes): CompressResult => ({ bytes, format: own, untouched: true, status: checkLimits(bytes.length, { maxBytes: r.maxBytes }), ...facts(bytes, own) });
+
+    if (r.mode === 'exact') {
+      if (!cleaned) throw new Error('cannot-clean');
+      if (r.type !== 'png') return send(keep(cleaned));
+      await initOxipng();
+      let packed: Bytes | undefined;
+      try { packed = new Uint8Array(optimise(cleaned, 2, false, false)); } catch { /* unusual file. The cleaned copy is still good */ }
+      return send(keep(packed && packed.length < cleaned.length ? packed : cleaned));
     }
-    // The DPI goes in inside the search, so the size that's checked is the size that's saved.
-    const { bytes, quality, status } = await encodeToLimits(
-      async (q) => setJpegDpi(new Uint8Array(await encodeJpeg(image, { quality: q })), dpi), limits);
-    const info = readJpeg(bytes);
-    return Comlink.transfer({ bytes, format, status, quality, width: info.width, height: info.height, dpi: info.dpi }, [bytes.buffer]);
+
+    const k = Math.min(1, (r.longest ?? Infinity) / Math.max(p.width, p.height));
+    const out = { width: Math.max(1, Math.round(p.width * k)), height: Math.max(1, Math.round(p.height * k)) };
+    const limits = { maxBytes: r.mode === 'limit' ? r.maxBytes : undefined };
+    const comparable = cleaned && !r.longest && own === r.format;
+    // Already small enough, so there's no reason to lose anything.
+    if (comparable && r.mode === 'limit' && cleaned.length <= r.maxBytes!) return send(keep(cleaned));
+    const image = render(p, size(p), { adjust: NO_ADJUST, geometry: { rotateQuarter: 0, straightenDeg: 0, flipX: false, crop: { cx: 0.5, cy: 0.5, height: out.height / (p.height * k) } } }, out, r.format === 'jpg' ? '#ffffff' : null);
+    const encode = async (i: ImageData, q: number): Promise<Bytes> => new Uint8Array(r.format === 'jpg' ? await encodeJpeg(i, { quality: q }) : await encodeWebp(i, { quality: q }));
+
+    let sample = image;
+    if (out.width * out.height > SAMPLE_ABOVE && Math.min(out.width, out.height) >= SAMPLE_TILE) {
+      const cut = cutTiles(image, pickTiles(luminance(image), out, SAMPLE_TILE));
+      sample = new ImageData(cut.data, cut.width, cut.height);
+    }
+    let made: { bytes: Bytes; quality: number; status: LimitStatus }, suggest: number | undefined;
+    if (r.mode === 'same') {
+      // Transparent areas are compared on white, the same way for both.
+      const before = luminance(onWhite(sample));
+      const score = async (q: number) => {
+        const after = luminance(onWhite(await decode(await encode(sample, q), r.format)));
+        // Every square has to hold up on its own, so a plain wall can't hide a damaged face.
+        const part = sample === image ? out : { width: SAMPLE_TILE, height: SAMPLE_TILE }, n = part.width * part.height;
+        let worst = 1;
+        for (let o = 0; o + n <= before.length; o += n) worst = Math.min(worst, ssim(before.subarray(o, o + n), after.subarray(o, o + n), part));
+        return worst;
+      };
+      const quality = await lowestGoodQuality(score, SAME_LOOK, ...QUALITY_RANGE);
+      made = { bytes: await encode(image, quality), quality, status: 'ok' };
+      if (comparable && cleaned.length <= made.bytes.length) return send(keep(cleaned));
+    } else {
+      const sampled = async (q: number) => (await encode(sample, q)).length, scale = (out.width * out.height) / (sample.width * sample.height);
+      made = sample === image ? await encodeToLimits((q) => encode(image, q), limits) : await encodeToLimitsFast((q) => encode(image, q), sampled, scale, limits);
+      if (made.quality < LOW_QUALITY || made.status === 'too-big') {
+        const comfortable = sample === image ? await sampled(SUGGEST_QUALITY) : ((await sampled(SUGGEST_QUALITY)) * scale * made.bytes.length) / ((await sampled(made.quality)) * scale);
+        suggest = Math.max(50, Math.floor((Math.max(out.width, out.height) * Math.sqrt(limits.maxBytes! / comfortable) * 0.95) / 10) * 10);
+      }
+    }
+    return send({ ...made, format: r.format, untouched: false, suggest, ...facts(made.bytes, r.format) });
+  },
+
+  async printSheet({ state, photo: mm, sheet, lines, format, dpi, background, note }: SheetRequest): Promise<ExportResult> {
+    const p = need(), px = (v: number, d: number) => Math.max(1, Math.round((v / 25.4) * d));
+    const cuts = lines ? cutLines(sheet, mm) : [], ruler = rulerLines(sheet);
+    const label = sheet.ruler && { x: sheet.ruler.x + RULER_MM + 2, y: sheet.ruler.y, size: 2.6, text: note };
+    if (format === 'pdf') {
+      const out = { width: px(mm.width, PRINT_DPI), height: px(mm.height, PRINT_DPI) };
+      const jpeg = new Uint8Array(await encodeJpeg(render(p, size(p), state, out, background), { quality: PRINT_QUALITY }));
+      const bytes = makePdf({
+        ...sheet.page, image: { jpeg, ...out }, places: sheet.places.map((at) => ({ ...at, ...mm })), texts: label && [label],
+        lines: [...cuts.map((l) => ({ ...l, width: 0.1, grey: 0.55 })), ...ruler.map((l) => ({ ...l, width: 0.15, grey: 0 }))],
+      });
+      return send({ bytes, format, status: 'ok', ...out });
+    }
+    const image = render(p, size(p), state, { width: px(mm.width, dpi), height: px(mm.height, dpi) }, background);
+    const page = new OffscreenCanvas(px(sheet.page.width, dpi), px(sheet.page.height, dpi)), ctx = page.getContext('2d')!, at = (v: number) => Math.round((v / 25.4) * dpi);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, page.width, page.height);
+    for (const { x, y } of sheet.places) ctx.putImageData(image, at(x), at(y));
+    const thin = Math.max(1, Math.round(dpi / 300));
+    for (const [set, colour] of [[cuts, '#8c8c8c'], [ruler, '#000']] as const) {
+      ctx.fillStyle = colour;
+      for (const l of set) ctx.fillRect(Math.min(at(l.x1), at(l.x2)), Math.min(at(l.y1), at(l.y2)), Math.max(thin, Math.abs(at(l.x2) - at(l.x1))), Math.max(thin, Math.abs(at(l.y2) - at(l.y1))));
+    }
+    if (label) { ctx.font = `${at(label.size)}px Helvetica, Arial, sans-serif`; ctx.fillText(label.text, at(label.x), at(label.y)); }
+    const whole = ctx.getImageData(0, 0, page.width, page.height);
+    page.width = page.height = 0;
+    const bytes = setJpegDpi(new Uint8Array(await encodeJpeg(whole, { quality: PRINT_QUALITY })), dpi), info = readJpeg(bytes);
+    return send({ bytes, format, status: 'ok', width: info.width, height: info.height, dpi: info.dpi });
+  },
+
+  /** Where the signature seems to be, as shares of the upright photo. */
+  findInk() {
+    const p = need(), k = Math.min(1, 700 / Math.max(p.width, p.height)), out = { width: Math.round(p.width * k), height: Math.round(p.height * k) };
+    const image = render(p, size(p), { adjust: NO_ADJUST, geometry: { rotateQuarter: 0, straightenDeg: 0, flipX: false, crop: { cx: 0.5, cy: 0.5, height: 1 } } }, out, '#ffffff');
+    return inkBounds(inkMask(image.data, out, 50), out);
+  },
+  async makeSignature({ geometry, out, dpi, look, format, limits }: SignatureRequest): Promise<ExportResult> {
+    const p = need(), image = render(p, size(p), { geometry, adjust: NO_ADJUST }, out, null);
+    cleanSignature(image.data, out, { ...look, transparent: look.transparent && format === 'png' });
+    return send(await save(image, dpi, format, limits));
   },
 };
+
+/** Encodes to the limits. The DPI and any PDF wrapper go on inside the search, so the size that's checked is the size that's saved. */
+async function save(image: ImageData, dpi: number, format: FileFormat, limits: Limits): Promise<ExportResult> {
+  if (format === 'png') {
+    const bytes = setPngDpi(new Uint8Array(await encodePng(image)), dpi), { width, height, dpi: written } = readPng(bytes);
+    return { bytes, format, status: checkLimits(bytes.length, limits), width, height, dpi: written };
+  }
+  let inside: Bytes | undefined;
+  const { width, height } = image, page = { width: (width / dpi) * 25.4, height: (height / dpi) * 25.4 };
+  const { bytes, quality, status } = await encodeToLimits(async (q) => {
+    if (format === 'webp') return new Uint8Array(await encodeWebp(image, { quality: q }));
+    const jpeg = setJpegDpi(new Uint8Array(await encodeJpeg(image, { quality: q })), dpi);
+    return format === 'jpg' ? jpeg : makePdf({ ...page, image: { jpeg, width, height }, places: [{ x: 0, y: 0, ...page }] });
+  }, limits);
+  if (format === 'webp') { const w = readWebp(bytes); return { bytes, format, status, quality, width: w.width, height: w.height }; }
+  if (format === 'pdf') inside = setJpegDpi(new Uint8Array(await encodeJpeg(image, { quality: Math.min(quality, MAX_JPEG_QUALITY) })), dpi);
+  const info = readJpeg(inside ?? bytes);
+  return { bytes, inside, format, status, quality, width: info.width, height: info.height, dpi: info.dpi };
+}
+const send = <T extends ExportResult>(r: T): T => Comlink.transfer(r, r.inside ? [r.bytes.buffer, r.inside.buffer] : [r.bytes.buffer]);
+
+async function decode(bytes: Bytes, format: ImageFormat): Promise<ImageData> {
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: MIME[format] })), c = new OffscreenCanvas(bitmap.width, bitmap.height), ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return ctx.getImageData(0, 0, c.width, c.height);
+}
+function onWhite(i: ImageData): ImageData {
+  const d = new Uint8ClampedArray(i.data);
+  for (let j = 0; j < d.length; j += 4) { const a = d[j + 3]! / 255; if (a < 1) for (let c = 0; c < 3; c++) d[j + c] = 255 + (d[j + c]! - 255) * a; }
+  return new ImageData(d, i.width, i.height);
+}
 export type Engine = typeof engine;
 Comlink.expose(engine);

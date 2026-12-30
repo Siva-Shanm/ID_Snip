@@ -14,7 +14,7 @@ export function sections(src: Size, share: number): Area[] {
 export function fromSection(f: Face, a: Area, src: Size): Face {
   const p = (q: Point): Point => ({ x: (a.x + q.x * a.width) / src.width, y: (a.y + q.y * a.height) / src.height });
   return {
-    eyes: [p(f.eyes[0]), p(f.eyes[1])], chin: p(f.chin), forehead: p(f.forehead),
+    ...f, eyes: [p(f.eyes[0]), p(f.eyes[1])], chin: p(f.chin), forehead: p(f.forehead),
     box: { ...p(f.box), width: (f.box.width * a.width) / src.width, height: (f.box.height * a.height) / src.height },
   };
 }

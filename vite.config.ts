@@ -6,7 +6,7 @@ import { APP_NAME } from './src/config/app.ts';
 export default defineConfig({
   build: { target: 'es2022' },
   worker: { format: 'es' },
-  optimizeDeps: { exclude: ['@jsquash/jpeg', '@jsquash/png'] },
+  optimizeDeps: { exclude: ['@jsquash/jpeg', '@jsquash/oxipng', '@jsquash/png', '@jsquash/webp'] },
   test: { include: ['tests/unit/**/*.test.ts'] },
   plugins: [
     react(),

@@ -1,1 +1,0 @@
-astronaut.png: NASA portrait of Eileen Collins, public domain, taken from the scikit-image package.

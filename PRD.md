@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M1 built and tested on desktop browsers. Phone tests pending |
+| **Status** | M2 built and tested on desktop browsers. Phone tests and a ruler check of a printed sheet are pending |
 | **Date** | 29 December 2026 |
 | **Audience** | Claude Code, which will build this and keep discussing it with the owner |
 | **Name** | IDSnip (working title, may change) |
@@ -172,8 +172,8 @@ Reason: they either change what the person looks like, break the offline or free
 
 ### 5.1 Main flow
 
-1. **Home.** Three actions: *ID photo*, *Compress a photo*, *Signature*. A photo can also be dropped or pasted here.
-2. **Pick what it's for.** Preset list with size, background and last-checked date, plus *Custom size*.
+1. **Home, pick what it's for.** The presets drawn at their relative sizes, *Another size*, then *Make a photo file smaller* and *Clean up a signature*. Sources and check dates sit below. A photo can also be dropped or pasted here.
+2. **What the photo needs.** Background colour, rules and how to take a good one, before the photo is chosen.
 3. **Add a photo.** Take one or choose one.
 4. **Line up.** The app detects the face, straightens and crops automatically. The person can adjust it.
 5. **Edit (optional).** Light, colour, background, coat.
@@ -259,10 +259,11 @@ interface PhotoPreset {
   country: string;               // ISO 3166-1 alpha-2, 'XX' for custom
   label: string;
   physicalMm?: Sourced<{ width: number; height: number }>;
+  printMm?: Sourced<{ width: number; height: number }>; // print size when the official size is digital only
   outputPx: Sourced<{ width: number; height: number }>;
   dpi: number;
   background: Sourced<{ name: string; hex: string }>;
-  formats: Sourced<Array<'jpg' | 'png' | 'pdf'>>;
+  formats: Sourced<Array<'jpg' | 'png' | 'webp' | 'pdf'>>;
   maxBytes?: Sourced<number>;
   minBytes?: Sourced<number>;
   headHeightRatio: Sourced<{ min: number; target: number; max: number }>;
@@ -431,7 +432,7 @@ Results are **OK**, **Worth checking** or **Couldn't check**. Never "pass", "fai
 - *Untouched JPEG:* remove unneeded metadata without decoding or re-encoding, so pixels stay identical. Keep the ICC colour profile. If orientation isn't normal, keep a minimal orientation tag, because removing it would turn the photo sideways.
 - *Untouched PNG:* optimise with OxiPNG and keep pixels identical.
 - *Edited photo:* there's no original encoding left to preserve. Output PNG or lossless WebP, and explain that a lossless JPG isn't possible after editing.
-- If the result isn't smaller, keep the original file and say so.
+- If the result isn't smaller, keep the original picture data and say so. Hidden details are still removed.
 - Better JPEG savings need a `jpegtran`-style WebAssembly tool. No suitable ready-made npm package was found during planning. Could, not Must.
 
 **B. Visually lossless (default)**
@@ -450,6 +451,8 @@ Results are **OK**, **Worth checking** or **Couldn't check**. Never "pass", "fai
 - If a minimum can't be reached at top quality, say so. Don't pad files secretly.
 
 Show original size, new size and percentage saved, with a zoomable before/after comparison.
+
+As built in M2: these modes live in the compress flow. ID photos always use the best quality that fits the limit. Similarity is measured on sample squares, and the worst ones decide. Photos over 12 MP are reduced to 12 MP when re-encoded, and the app says so. Lossless mode keeps full size.
 
 ### 8.5 Export (F8, F9)
 
@@ -562,7 +565,7 @@ Makes the person look like they're wearing a formal coat. The owner asked for th
 | Styling | Plain CSS with variables and CSS modules | Avoids the generic component-library look |
 | Workers | Comlink | Easier worker calls |
 | JPG, PNG, WebP | `@jsquash/jpeg` (MozJPEG), `@jsquash/png`, `@jsquash/webp`, `@jsquash/oxipng` | Apache-2.0, small WebAssembly codecs |
-| PDF | `pdf-lib` | MIT. Stable, but not updated since 2022 |
+| PDF | Our own small writer | A page with JPEGs, lines and one note needs about 60 lines, so no library |
 | Storage | `idb` over IndexedDB | |
 | Face landmarks | MediaPipe Face Landmarker | On-device. Gives chin, eyes, tilt and expressions |
 | Background | MODNet through `onnxruntime-web` | Made for portraits, soft hair edges, Apache-2.0 |
@@ -762,7 +765,7 @@ It should feel like a small, well-made utility: closer to a photo shop's tools t
 
 - **Phone:** photo on top, tool controls below, tool tabs along the bottom, main action always reachable with a thumb. Respect safe areas. Designed first at 360 px wide.
 - **Desktop:** photo in the centre, tools on the left, settings on the right.
-- **Tabs:** Size, Adjust, Background, Coat, Check, Export.
+- **Tabs:** Size, Light, Background, Coat, Check, Save. Background and Coat appear when they're built.
 - Touch targets at least 44 × 44 px.
 
 ### 10.4 Words
@@ -863,9 +866,9 @@ Use licence-clean photos with a range of skin tones, hair types, head coverings,
 
 | Item | Licence | Decision |
 |---|---|---|
-| jSquash packages, MODNet | Apache-2.0 | Use |
+| jSquash packages, MODNet | Apache-2.0. The WebP one contains libwebp (BSD-3-Clause), the OxiPNG one OxiPNG (MIT) | Use |
 | MediaPipe `tasks-vision` | Apache-2.0 | Use 0.10.35, with telemetry blocked. The three Face Landmarker model cards all say Apache-2.0 (read 30 December 2026). Check any other model file separately [VERIFY] |
-| `onnxruntime-web`, React, Vite, Zustand, `pdf-lib` | MIT | Use |
+| `onnxruntime-web`, React, Vite, Zustand | MIT | Use |
 | `libheif-js`, `heic-to` | LGPL-3.0 | Use as a separate, unmodified, lazy-loaded file with notices |
 | `@imgly/background-removal` | AGPL-3.0 | **Don't use** |
 | BRIA RMBG models | Non-commercial | **Don't use** |
@@ -961,6 +964,13 @@ README should cover: what it does, a live demo, screenshots, how the KB targetin
 | MediaPipe pinned to 0.10.35 | Last stable version found without the telemetry endpoint | 1.x with only the CSP block |
 | Search the photo in sections if no face is found | The model misses heads under roughly a quarter of the picture | Asking people to stand closer |
 | Face finder falls back to the page | WebKit's worker had no WebGL in our tests, and MediaPipe needs it. The page freezes briefly instead | Worker only |
+| Write PDFs ourselves | We only place JPEGs, lines and one note on a page. Checked with Poppler | `pdf-lib`, a large dependency last updated in 2022 |
+| Compression modes only in the compress flow | An ID photo should use the quality its limit allows, so a choice there only confuses | Mode picker on the Save tab |
+| Re-encoded photos stop at 12 MP | Phones run out of memory above that | Full size, with crashes |
+| Similarity measured on sample squares | Full-frame checks take too long on 12 MP photos | Whole-image SSIM |
+| Warn when head size relies on our guessed crown | The number looks exact but isn't until someone checks the line | Showing it as OK |
+| Tabs renamed Light and Save, clearer steps on every screen | Owner asked for clearer instructions after M1 | Adjust and Export |
+| M0 test pages deleted | The site now serves the real app | Keeping them |
 | Name: IDSnip, for now | Owner's choice | Deadpan, Sit Still, Unsmile, Straightface and others were discussed |
 
 ---

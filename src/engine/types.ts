@@ -27,6 +27,12 @@ export interface EditState { geometry: Geometry; head?: Head; adjust: Adjust }
 export interface Face {
   eyes: [Point, Point]; chin: Point; forehead: Point;
   box: { x: number; y: number; width: number; height: number };
+  /** Scores from 0 to 1. */
+  look?: { blink: number; open: number; smile: number };
+  /** Degrees away from looking straight at the camera. */
+  turn?: { yaw: number; pitch: number };
 }
 export interface HeadTarget { headHeight: number; topMargin: number }
-export type ImageFormat = 'jpg' | 'png';
+export type ImageFormat = 'jpg' | 'png' | 'webp';
+export type FileFormat = ImageFormat | 'pdf';
+export const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf' } as const;

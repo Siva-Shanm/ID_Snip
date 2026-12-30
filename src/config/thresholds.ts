@@ -15,3 +15,34 @@ export const MAX_JPEG_QUALITY = 95;
 export const LOW_QUALITY = 60;
 export const MAX_STRAIGHTEN = 15;
 export const HISTORY_LIMIT = 60;
+
+// Smaller files
+/** SSIM a file needs before we call it "looks the same". */
+export const SAME_LOOK = 0.985;
+export const QUALITY_RANGE = [40, 95] as const;
+/** Photos bigger than this many pixels are judged on sample squares of this size. */
+export const SAMPLE_ABOVE = 1_500_000;
+export const SAMPLE_TILE = 384;
+/** When quality would fall under LOW_QUALITY, suggest the dimensions that would allow this instead. */
+export const SUGGEST_QUALITY = 75;
+export const PRINT_QUALITY = 92;
+export const PRINT_DPI = 600;
+/** iPhones refuse canvases over 16.7 million pixels. */
+export const MAX_SHEET_PIXELS = 16_000_000;
+export const SIGNATURE_LONG_EDGE = 1200;
+
+// Checks before saving
+export const MAX_LEAN = 3; // degrees
+export const MAX_YAW = 12;
+export const MAX_PITCH = 25; // two straight portraits measured 10 and 14
+export const MAX_OFF_CENTRE = 0.04; // share of the width
+export const BLINK = 0.5;
+export const MOUTH_OPEN = 0.12;
+export const SMILE = 0.45;
+export const BLUR_FACE_SIZE = 160;
+export const MIN_SHARPNESS = 10; // sharp portraits: 20 and 171. The same ones blurred: 0.5 and 7
+export const MAX_SIDE_RATIO = 2.4; // ordinary side light: 1.3 and 2.0. brighter half over darker half, in linear light
+export const MAX_GLARE = 0.03;
+export const MAX_SHADOW = 0.12;
+export const MAX_BACKDROP_SPREAD = 22;
+export const MAX_BACKDROP_DISTANCE = 75;

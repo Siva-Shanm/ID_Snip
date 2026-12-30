@@ -1,4 +1,5 @@
 import { maxKb, minKb } from '../engine/geometry/units';
+import type { Size } from '../engine/types';
 import type { PhotoPreset } from './types';
 
 const KW_PASSPORT = 'https://e.gov.kw/sites/kgoenglish/Pages/Services/MOI/ApplyforPassport.aspx';
@@ -18,6 +19,7 @@ export const PRESETS: PhotoPreset[] = [
   {
     id: 'in-passport-upload', country: 'IN', label: 'India passport upload',
     outputPx: { value: { width: 630, height: 810 }, confidence: 'official', sourceUrl: IN_REUNION, checkedOn: OPENED },
+    printMm: { value: { width: 35, height: 45 }, confidence: 'our-default' },
     dpi: 457,
     background: { value: { name: 'White', hex: '#FFFFFF' }, confidence: 'official', sourceUrl: IN_REUNION, checkedOn: OPENED },
     formats: { value: ['jpg'], confidence: 'official', sourceUrl: IN_PARIS, checkedOn: OPENED },
@@ -54,13 +56,19 @@ export const PRESETS: PhotoPreset[] = [
     outputPx: { value: { width: 600, height: 900 }, confidence: 'our-default' },
     dpi: 381,
     background: { value: BLUE, confidence: 'third-party', sourceUrl: VISAFOTO },
-    formats: { value: ['jpg', 'png'], confidence: 'official-unopened', sourceUrl: KW_CIVIL },
+    formats: { value: ['jpg', 'png', 'pdf'], confidence: 'official-unopened', sourceUrl: KW_CIVIL },
     maxBytes: { value: maxKb(2000), confidence: 'official-unopened', sourceUrl: KW_CIVIL },
     headHeightRatio: { value: { min: 0.7, target: 0.75, max: 0.8 }, confidence: 'third-party', sourceUrl: TOI },
     topMarginRatio: 0.1, isOfficialDocument: true,
     notes: ['Sources disagree on the background: most say blue, one says white. Check before you upload.'],
   },
 ];
+
+/** India's rules for an uploaded signature. They give no pixel size, so the crop keeps its own shape. */
+export const INDIA_SIGNATURE = { maxBytes: maxKb(100), sourceUrl: IN_PARIS, checkedOn: OPENED };
+/** What to print: the official size, our assumption, or the pixels at their DPI. */
+export const printSize = (p: PhotoPreset): Size => (p.physicalMm ?? p.printMm)?.value
+  ?? { width: (p.outputPx.value.width / p.dpi) * 25.4, height: (p.outputPx.value.height / p.dpi) * 25.4 };
 
 export interface CustomSize { id: string; label: string; width: number; height: number; mm?: { width: number; height: number }; dpi: number; maxBytes?: number; minBytes?: number }
 
@@ -71,7 +79,7 @@ export const customPreset = (c: CustomSize): PhotoPreset => {
     physicalMm: c.mm && ours(c.mm),
     outputPx: ours({ width: c.width, height: c.height }),
     background: ours({ name: 'Any', hex: '#FFFFFF' }),
-    formats: ours(['jpg', 'png']),
+    formats: ours(['jpg', 'png', 'webp', 'pdf']),
     maxBytes: c.maxBytes === undefined ? undefined : ours(c.maxBytes),
     minBytes: c.minBytes === undefined ? undefined : ours(c.minBytes),
     headHeightRatio: ours({ min: 0.7, target: 0.75, max: 0.8 }),

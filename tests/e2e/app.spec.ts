@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { readJpeg } from '../../src/engine/metadata/jpeg';
 import { readPng } from '../../src/engine/metadata/png';
 import { add, expect, fixture, headLine, middleColour, open, save, tab, test, workerReady, type Site } from './helpers';
+import { readWebp } from '../../src/engine/metadata/clean';
 import type { Page } from '@playwright/test';
 
 const face = fixture('astronaut.png');
@@ -52,7 +53,7 @@ test('HEIC opens, even from a file with the wrong name', async ({ page, site }) 
 
 test('Display P3 colours are converted to sRGB', async ({ page, site }) => {
   await open(page, site, 'Kuwait Civil ID', fixture('display-p3.png'));
-  await tab(page, 'Export');
+  await tab(page, 'Save');
   await page.getByRole('radio', { name: 'PNG' }).click();
   const { bytes } = await save(page);
   expect(readPng(bytes)).toMatchObject({ width: 600, height: 900, dpi: 381 });
@@ -90,7 +91,7 @@ test('finds a small face in a big photo', async ({ page, site }) => {
 
 test('custom size with KB limits, kept for next time', async ({ page, site }) => {
   await page.goto(site.url);
-  await page.getByRole('button', { name: /Custom size/ }).click();
+  await page.getByRole('button', { name: /Another size/ }).click();
   await page.getByLabel('Width').fill('3.5'); await page.getByLabel('Height').fill('4.5'); await page.getByLabel('Unit').selectOption('cm');
   await page.getByLabel('Largest file').fill('30'); await page.getByLabel('Name').fill('College ID');
   await expect(page.getByText('413 × 531 px')).toBeVisible();
@@ -106,12 +107,12 @@ test('custom size with KB limits, kept for next time', async ({ page, site }) =>
 
 test('impossible limits are reported, and can be overridden', async ({ page, site }) => {
   await page.goto(site.url);
-  await page.getByRole('button', { name: /Custom size/ }).click();
+  await page.getByRole('button', { name: /Another size/ }).click();
   await page.getByLabel('Width').fill('2000'); await page.getByLabel('Height').fill('2000'); await page.getByLabel('Unit').selectOption('px');
   await page.getByLabel('Largest file').fill('2');
   await page.getByRole('button', { name: 'Use this size' }).click();
   await add(page, face);
-  await tab(page, 'Export');
+  await tab(page, 'Save');
   await expect(page.getByText('over the 2 KB limit')).toBeVisible({ timeout: 25_000 });
   const { bytes } = await save(page, 'Save it anyway');
   expect(bytes.length).toBeGreaterThan(2000);
@@ -119,7 +120,7 @@ test('impossible limits are reported, and can be overridden', async ({ page, sit
 
 test('unlisted formats need a second tap', async ({ page, site }) => {
   await open(page, site, 'India passport upload', face);
-  await tab(page, 'Export');
+  await tab(page, 'Save');
   await page.getByRole('radio', { name: 'PNG' }).click();
   await expect(page.getByText('PNG isn’t listed')).toBeVisible();
   await page.getByRole('button', { name: 'Use anyway' }).click();
@@ -131,15 +132,15 @@ test('editing changes the export, and undo and redo work', async ({ page, site }
   await open(page, site, 'Kuwait Civil ID', fixture('display-p3.png'));
   await expect(page.getByText('Can’t find a face')).toBeVisible({ timeout: 20_000 });
   const before = await middleColour(page, (await save(page)).bytes);
-  await tab(page, 'Adjust');
+  await tab(page, 'Light');
   await page.getByLabel('Exposure').fill('60');
   await expect(page.getByText('Some offices don’t accept edited photos')).toBeVisible();
   const after = await middleColour(page, (await save(page)).bytes);
   expect(after[0]! + after[1]!).toBeGreaterThan(before[0]! + before[1]! + 20);
-  await tab(page, 'Adjust');
+  await tab(page, 'Light');
   await page.getByRole('button', { name: 'Undo' }).click(); await expect(page.getByLabel('Exposure')).toHaveValue('0');
   await page.getByRole('button', { name: 'Redo' }).click(); await expect(page.getByLabel('Exposure')).toHaveValue('60');
-  await page.getByRole('button', { name: 'Pick a grey or white spot' }).click();
+  await page.getByRole('button', { name: 'Fix colour cast' }).click();
   await page.getByRole('application').click();
   await expect(page.getByLabel('Warmth')).not.toHaveValue('0');
 });
@@ -155,7 +156,7 @@ test('crop and head lines work from the keyboard, and blank areas block export',
   await page.getByRole('application').focus();
   for (let i = 0; i < 60; i++) await page.keyboard.press('-');
   await expect(page.getByText('The frame goes past the edge')).toBeVisible();
-  await tab(page, 'Export');
+  await tab(page, 'Save');
   await expect(page.getByRole('button', { name: 'Download' })).toBeDisabled();
   await tab(page, 'Size');
   await page.getByRole('button', { name: 'Reset to auto' }).click();
@@ -243,6 +244,133 @@ test('Android share, online and offline, never reaches the host', async ({ page,
   expect(site.posts).toEqual([]);
 });
 
+const job = async (page: Page, site: Site, name: string, file: string | { name: string; mimeType: string; buffer: Buffer }) => {
+  await page.goto(site.url);
+  await page.getByRole('button', { name }).click();
+  await add(page, file);
+};
+const download = async (page: Page) => {
+  const b = page.getByRole('button', { name: 'Download' });
+  await expect(b).toBeEnabled({ timeout: 40_000 });
+  const [d] = await Promise.all([page.waitForEvent('download'), b.click()]);
+  return { name: d.suggestedFilename(), bytes: new Uint8Array(await readFile((await d.path())!)) };
+};
+/** Every pixel of an image file, as the browser decodes it. */
+const pixels = (page: Page, bytes: Uint8Array) => page.evaluate(async (b64) => {
+  const b = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), c = document.createElement('canvas');
+  c.width = b.width; c.height = b.height;
+  const x = c.getContext('2d')!; x.drawImage(b, 0, 0);
+  const d = x.getImageData(0, 0, b.width, b.height).data, hash = new Uint8Array(await crypto.subtle.digest('SHA-256', d));
+  return { hash: [...hash].join(), corner: [...d.slice(0, 4)], width: b.width, height: b.height };
+}, Buffer.from(bytes).toString('base64'));
+
+test('compress: leaves the picture alone and removes location', async ({ page, site }) => {
+  await job(page, site, 'Make a photo file smaller', fixture('sideways-gps.jpg'));
+  await page.getByRole('radio', { name: 'Don’t touch the picture' }).click();
+  const jpg = (await download(page)).bytes, before = new Uint8Array(await readFile(fixture('sideways-gps.jpg')));
+  expect(readJpeg(jpg).extras).toEqual(['e1:Exif']); expect(Buffer.from(jpg).includes('TestCam')).toBe(false);
+  expect(jpg.length).toBeLessThan(before.length);
+  expect(await pixels(page, jpg)).toEqual(await pixels(page, before)); // same way up as well
+  await job(page, site, 'Make a photo file smaller', face);
+  await page.getByRole('radio', { name: 'Don’t touch the picture' }).click();
+  const png = (await download(page)).bytes, original = new Uint8Array(await readFile(face));
+  expect(png.length).toBeLessThanOrEqual(original.length);
+  expect(await pixels(page, png)).toEqual(await pixels(page, original));
+});
+
+test('compress: a big photo meets a KB limit and keeps its dimensions', async ({ page, site }) => {
+  await page.goto(site.url);
+  const big = await page.evaluate(async (b64) => {
+    const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode();
+    const c = document.createElement('canvas'); c.width = 3000; c.height = 2400;
+    const x = c.getContext('2d')!; x.drawImage(img, 0, 0, 3000, 2400);
+    for (let i = 0; i < 4000; i++) { x.fillStyle = `hsl(${i % 360} 40% 50%)`; x.fillRect((i * 97) % 3000, (i * 61) % 2400, 9, 5); }
+    return c.toDataURL('image/jpeg', 0.95).split(',')[1]!;
+  }, (await readFile(face)).toString('base64'));
+  const file = { name: 'big.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(big, 'base64') };
+  await job(page, site, 'Make a photo file smaller', file);
+  const same = (await download(page)).bytes;
+  expect(readJpeg(same)).toMatchObject({ width: 3000, height: 2400, extras: [] }); expect(same.length).toBeLessThan(file.buffer.length);
+  await page.getByRole('radio', { name: 'Under a KB limit' }).click();
+  await page.getByLabel('Limit in KB').fill('400');
+  await expect(page.getByText('→')).toBeVisible({ timeout: 40_000 });
+  const limited = (await download(page)).bytes;
+  expect(readJpeg(limited)).toMatchObject({ width: 3000, height: 2400 });
+  expect(limited.length).toBeLessThanOrEqual(400_000); expect(limited.length).toBeGreaterThan(300_000);
+  await page.getByLabel('Limit in KB').fill('40');
+  await page.getByRole('button', { name: /Shrink to/ }).click({ timeout: 40_000 });
+  await expect(page.getByRole('button', { name: /Shrink to/ })).toBeHidden({ timeout: 40_000 });
+  const small = (await download(page)).bytes;
+  expect(small.length).toBeLessThanOrEqual(40_000); expect(readJpeg(small).width).toBeLessThan(3000);
+});
+
+test('exports WebP and PDF', async ({ page, site }) => {
+  await open(page, site, 'Kuwait Civil ID', face);
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
+  await tab(page, 'Save');
+  await page.getByRole('radio', { name: 'PDF' }).click();
+  const pdf = await save(page), text = Buffer.from(pdf.bytes).toString('latin1');
+  expect(pdf.name).toBe('idsnip-kw-civil-id-600x900.pdf');
+  const [, w, h] = /MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(text)!; // 40 × 60 mm in points
+  expect(Number(w)).toBeCloseTo((40 / 25.4) * 72, 1); expect(Number(h)).toBeCloseTo((60 / 25.4) * 72, 1);
+  await page.getByRole('radio', { name: 'WebP' }).click();
+  await page.getByRole('button', { name: 'Use anyway' }).click();
+  await expect(page.getByText('Official sites often refuse WebP')).toBeVisible();
+  const webp = await save(page);
+  expect(webp.name).toMatch(/\.webp$/); expect(readWebp(webp.bytes)).toMatchObject({ width: 600, height: 900 });
+});
+
+test('print sheet: right paper size and number of photos', async ({ page, site }) => {
+  await open(page, site, 'India passport upload', face);
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
+  await tab(page, 'Save');
+  await page.getByRole('button', { name: 'Print several on one sheet' }).click();
+  await page.locator('select').first().selectOption('a4');
+  await expect(page.getByRole('img', { name: '30 photos on A4' })).toBeVisible();
+  const text = Buffer.from((await download(page)).bytes).toString('latin1');
+  expect(text.match(/\/I Do Q/g)).toHaveLength(30); expect(text).toContain('MediaBox [0 0 595.2756 841.8898]');
+  await page.locator('select').first().selectOption('photo');
+  await page.getByRole('button', { name: 'One fewer' }).click();
+  await page.getByRole('radio', { name: 'JPG, for a photo shop' }).click();
+  await expect(page.getByRole('img', { name: '7 photos on 4 × 6 in photo paper' })).toBeVisible();
+  const jpg = await download(page);
+  expect(jpg.name).toBe('idsnip-sheet-in-passport-upload-4x6.jpg'); expect(readJpeg(jpg.bytes)).toEqual({ width: 1800, height: 1200, dpi: 300, extras: [] });
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('heading', { name: 'Save the photo' })).toBeVisible();
+});
+
+test('signature: white JPG under 100 KB, or see-through PNG', async ({ page, site }) => {
+  await job(page, site, 'Clean up a signature', fixture('scribble.jpg'));
+  await page.getByRole('button', { name: 'Bottom right corner' }).press('ArrowRight');
+  await tab(page, 'Clean up');
+  await page.getByLabel('Ink darkness').fill('80');
+  await tab(page, 'Save');
+  const jpg = (await download(page)).bytes, info = readJpeg(jpg);
+  expect(jpg.length).toBeLessThanOrEqual(100_000); expect(info.width).toBeGreaterThan(info.height * 1.5); expect(info.extras).toEqual([]);
+  expect((await pixels(page, jpg)).corner).toEqual([255, 255, 255, 255]);
+  await page.getByRole('radio', { name: 'Something else' }).click();
+  await page.locator('select').first().selectOption('clear-png');
+  await page.getByLabel('Width').fill('50'); await page.getByLabel('Unit').selectOption('mm');
+  await expect(page.getByText('591 ×')).toBeVisible();
+  const png = (await download(page)).bytes;
+  expect(readPng(png)).toMatchObject({ width: 591, dpi: 300 }); expect((await pixels(page, png)).corner[3]).toBe(0);
+});
+
+test('checks say what to look at, and never block saving', async ({ page, site }) => {
+  await open(page, site, 'Kuwait passport', face);
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
+  await tab(page, 'Check');
+  await expect(page.getByText('That looks like a smile')).toBeVisible();
+  await expect(page.getByText('JPG, 800 × 1000 px')).toBeVisible();
+  await page.getByRole('button', { name: 'It’s right' }).click();
+  await expect(page.getByText('the top of the head is our guess')).toBeHidden();
+  await tab(page, 'Size');
+  await page.getByRole('button', { name: 'Flip' }).click();
+  await tab(page, 'Check');
+  await expect(page.getByText('The photo is flipped')).toBeVisible();
+  expect((await save(page)).bytes.length).toBeGreaterThan(10_000);
+});
+
 async function setUpOffline(page: Page, site: Site) {
   // Firefox waits for an answer to its storage prompt. The download mustn't.
   await page.addInitScript(() => { navigator.storage.persist = () => new Promise(() => undefined); });
@@ -258,6 +386,14 @@ test('everything works with the server gone, once set up', async ({ page, site, 
   await open(page, site, 'India passport upload', fixture('astronaut.heic'));
   await expect(headLine(page)).toContainText('Fits', { timeout: 25_000 });
   expect(readJpeg((await save(page)).bytes)).toMatchObject({ width: 630, height: 810, dpi: 457 });
+  await job(page, site, 'Make a photo file smaller', face); // PNG in, WebP out
+  expect(readWebp((await download(page)).bytes)).toMatchObject({ width: 512, height: 512 });
+  await page.getByRole('radio', { name: 'Don’t touch the picture' }).click();
+  await expect(page.getByText('→')).toBeVisible({ timeout: 20_000 });
+  expect(readPng((await download(page)).bytes)).toMatchObject({ width: 512, height: 512 });
+  await job(page, site, 'Clean up a signature', fixture('scribble.jpg'));
+  await tab(page, 'Save');
+  expect(readJpeg((await download(page)).bytes).dpi).toBe(300);
   await page.goto(site.url);
   await page.getByRole('button', { name: 'Settings' }).click();
   await expect(page.getByText('Everything’s saved on this device')).toBeVisible();

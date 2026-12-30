@@ -1,6 +1,8 @@
 import type { ChangeEvent } from 'react';
 import { Header } from '../../app/App';
 import { useApp } from '../../app/store';
+import { Steps } from '../../ui/controls';
+import { Figure } from '../../ui/Figure';
 import { text } from '../../ui/text';
 import { importPhoto } from './importPhoto';
 
@@ -12,19 +14,25 @@ const pick = (e: ChangeEvent<HTMLInputElement>) => {
 const accept = 'image/*,.heic,.heif';
 
 export function AddPhoto() {
-  const { preset, loading } = useApp();
-  const phone = matchMedia('(pointer: coarse)').matches;
+  const { preset, loading, task } = useApp(), t = text.add;
+  const phone = matchMedia('(pointer: coarse)').matches, job = task === 'id' ? undefined : t[task];
   return (
     <>
-      <Header title={preset?.label ?? text.add.title} />
+      <Header title={job?.title ?? preset?.label ?? t.title} />
       <main className="page">
-        <h2>{text.add.empty}</h2>
+        <h2>{t.empty}</h2>
         <div className="stack">
-          {phone && <label className="primary">{text.add.take}<input type="file" accept="image/*" capture="user" disabled={loading} onChange={pick} /></label>}
-          <label className={phone ? 'secondary' : 'primary'}>{text.add.choose}<input type="file" accept={accept} disabled={loading} onChange={pick} /></label>
-          {!phone && <p className="muted small">{text.add.drop}</p>}
+          {phone && <label className="primary">{t.take}<input type="file" accept="image/*" capture={task === 'id' ? 'user' : 'environment'} disabled={loading} onChange={pick} /></label>}
+          <label className={phone ? 'secondary' : 'primary'}>{t.choose}<input type="file" accept={accept} disabled={loading} onChange={pick} /></label>
+          {!phone && <p className="muted small">{t.drop}</p>}
         </div>
-        <ul className="stack" style={{ paddingLeft: 20 }}>{text.add.tips.map((t) => <li key={t}>{t}</li>)}</ul>
+        {preset && !job && preset.isOfficialDocument && (
+          <section className="need">
+            <div><Figure preset={preset} /></div>
+            <div><h3>{t.need}</h3><ul className="plain">{[t.wall(preset.background.value.name), ...preset.notes].map((n) => <li key={n}>{n}</li>)}</ul></div>
+          </section>
+        )}
+        <section><h3 style={{ marginBottom: 8 }}>{job ? (task === 'signature' ? t.signHow : t.steps) : t.how}</h3><Steps items={job?.tips ?? t.tips} /></section>
         <p className="muted small">{text.privacy}</p>
       </main>
     </>
@@ -49,6 +57,7 @@ export function PastePhoto() {
     <>
       <Header title={text.paste.title} />
       <main className="page">
+        <p>{text.paste.help}</p>
         <button className="primary" style={{ minHeight: 88, fontSize: '1.25rem' }} disabled={loading} onClick={() => void paste()}>{text.paste.button}</button>
         <label className="secondary">{text.paste.instead}<input type="file" accept={accept} disabled={loading} onChange={pick} /></label>
         <p className="muted small">{text.privacy}</p>

@@ -64,16 +64,19 @@ export async function importPhoto(file: Blob, extraNotices: string[] = []) {
     if (id !== latest) return bitmap.close();
     await engine().setPhoto(Comlink.transfer(bitmap, [bitmap]));
     if (id !== latest) return;
-    startEditing(photo, [...extraNotices, ...(animated ? [text.notices.animated] : [])]);
-    go(get().preset ? 'editor' : 'home', get().screen === 'paste');
-    void findFaces();
+    startEditing(photo, { file, type, animated, ...size }, [...extraNotices, ...(animated ? [text.notices.animated] : [])]);
+    const { task, preset, screen } = get(), undecided = screen === 'home' || screen === 'paste';
+    if (undecided) set({ task: 'id', preset: undefined });
+    go(undecided ? 'home' : task !== 'id' ? task : preset ? 'editor' : 'home', screen === 'paste');
   } catch (e) {
     if (id === latest) set({ loading: false, error: e instanceof ImportError ? e.message : text.errors.corrupt });
   }
 }
 
+/** The editor starts this, so jobs that don't need a face never download the face finder. */
 export async function findFaces(agreed = false) {
   const id = get().photo?.id;
+  set({ face: { is: 'finding' } });
   const current = () => get().photo?.id === id;
   try {
     if (!(await isPackReady('face').catch(() => false))) {

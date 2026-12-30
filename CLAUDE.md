@@ -2,9 +2,9 @@
 
 Free, on-device ID photo PWA. Read [PRD.md](PRD.md) before working. Section 0 covers how to work with the owner.
 
-**Current milestone: M1** (usable core). Built and tested on desktop browsers, waiting for the owner's phone test. Don't start M2 without a go-ahead.
+**Current milestone: M2** (files and printing). Built and tested on desktop browsers, waiting for the owner's phone test and a ruler check of a printed sheet. Don't start M3 without a go-ahead.
 
-https://id-snip.pages.dev is Cloudflare Pages and redeploys on every push. It serves the old M0 test pages while its "Root directory" setting is `m0`. For the real app that setting must be empty.
+https://id-snip.pages.dev is Cloudflare Pages and redeploys on every push.
 
 ## Hard constraints (PRD section 3; don't break without the owner agreeing)
 
@@ -40,4 +40,4 @@ https://id-snip.pages.dev is Cloudflare Pages and redeploys on every push. It se
 - One milestone at a time. Stop and wait for a go-ahead.
 - When a decision changes, update the PRD and its decision log in the same commit.
 - The repo is public: never commit photos of friends or family.
-- `m0/` is throwaway. Delete it once the site has switched to the real app.
+- Never save signatures between sessions.

@@ -1,7 +1,10 @@
 import { useEffect, type DragEvent, type ReactNode } from 'react';
 import { AddPhoto, PastePhoto } from '../features/import/AddPhoto';
 import { importPhoto } from '../features/import/importPhoto';
+import { Compress } from '../features/compress/Compress';
 import { Editor } from '../features/crop/Editor';
+import { PrintSheet } from '../features/print/PrintSheet';
+import { Signature } from '../features/signature/Signature';
 import { APP_NAME } from '../config/app';
 import { Icon } from '../ui/icons';
 import { text } from '../ui/text';
@@ -24,7 +27,7 @@ export function Header({ title, children }: { title: string; children?: ReactNod
 const image = (list?: FileList | null) => [...(list ?? [])].find((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
 
 export function App() {
-  const { screen, loading, error } = useApp();
+  const { screen, loading, error } = useApp(), full = ['editor', 'print', 'compress', 'signature'].includes(screen);
   const waiting = usePwa((s) => s.waiting);
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
@@ -46,10 +49,13 @@ export function App() {
       {screen === 'add' && <AddPhoto />}
       {screen === 'paste' && <PastePhoto />}
       {screen === 'editor' && <Editor />}
+      {screen === 'print' && <PrintSheet />}
+      {screen === 'compress' && <Compress />}
+      {screen === 'signature' && <Signature />}
       {screen === 'settings' && <SettingsPage />}
-      <div className={screen === 'editor' ? undefined : 'page'} role="status" hidden={!loading && !error && !(waiting && screen === 'home')}>
+      <div className={full ? undefined : 'page'} role="status" hidden={!loading && !error && !(waiting && screen === 'home')}>
         {loading && <p>{text.add.loading}</p>}
-        {error && <p className="notice" style={screen === 'editor' ? { margin: 16 } : undefined}>{error}</p>}
+        {error && <p className="notice" style={full ? { margin: 16 } : undefined}>{error}</p>}
         {waiting && screen === 'home' && <p className="row">{text.update.ready} <button className="link" onClick={applyUpdate}>{text.update.apply}</button></p>}
       </div>
     </div>

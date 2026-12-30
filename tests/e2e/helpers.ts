@@ -36,7 +36,7 @@ export const headLine = (page: Page) => page.getByText(/Head is \d+%/);
 export const tab = (page: Page, name: string) => page.getByRole('navigation').getByRole('button', { name }).click();
 /** Exports and reads back the file that was really saved. */
 export async function save(page: Page, button: string | RegExp = 'Download') {
-  await tab(page, 'Export');
+  await tab(page, 'Save');
   const b = page.getByRole('button', { name: button });
   await expect(b).toBeEnabled({ timeout: 20_000 });
   const [d] = await Promise.all([page.waitForEvent('download'), b.click()]);

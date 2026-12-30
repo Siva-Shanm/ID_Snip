@@ -5,7 +5,7 @@ import { enlargement, fitCentred, fitHead, frameToSource, hasBlank, headRatio, z
 import type { Face, Geometry } from '../../engine/types';
 import { packBytes } from '../../storage/packs';
 import { formatBytes } from '../../engine/geometry/units';
-import { Icon } from '../../ui/icons';
+import { Heading, Tool, Tools } from '../../ui/controls';
 import { text } from '../../ui/text';
 import { findFaces } from '../import/importPhoto';
 import css from './Editor.module.css';
@@ -53,25 +53,24 @@ export function SizePanel() {
   };
   return (
     <div className="stack">
+      <Heading title={t.title} how={edit.head ? t.how : undefined} />
       <div role="status" className="stack">
         <FaceStatusLine />
         {hasBlank(g, photo, aspect) && <p className="notice">{t.blank}</p>}
-        {enlargement(g, photo, preset.outputPx.value) > 1.01 && <p className="notice">{t.soft}</p>}
         {pct !== undefined && <p className={pct < min * 100 || pct > max * 100 ? 'warning' : undefined}>{t.head(pct, min * 100, max * 100)}</p>}
       </div>
+      <Tools>
+        <Tool icon="minus" label={t.zoomOut} onClick={() => set(zoom(g, photo, aspect, 1 / 1.03), 'move')} />
+        <Tool icon="plus" label={t.zoomIn} onClick={() => set(zoom(g, photo, aspect, 1.03), 'move')} />
+        <Tool icon="turn" label={t.turn} long={t.turnLabel} onClick={turn} />
+        <Tool icon="flip" label={t.flip} aria-pressed={g.flipX} onClick={() => set({ ...g, flipX: !g.flipX }, `flip${Date.now()}`)} />
+        <Tool icon="auto" label={faces.length ? t.auto : t.centre} long={faces.length ? t.autoLabel : t.centreLabel} onClick={() => change(alignedEdit(), `auto${Date.now()}`)} />
+      </Tools>
       {edit.head?.source === 'auto' && <p className="muted small">{t.crownHelp}</p>}
-      <div className="row">
-        <button className="secondary" onClick={() => change(alignedEdit(), `auto${Date.now()}`)}>{faces.length ? t.auto : t.centre}</button>
-        {edit.head
-          ? <button className="secondary" onClick={() => set(fitHead(g, photo, edit.head!, targetOf(preset)), 'refit')}>{t.refit}</button>
-          : <button className="secondary" onClick={mark}>{t.mark}</button>}
-      </div>
-      <div className="row">
-        <button className="icon secondary" aria-label={t.zoomOut} onClick={() => set(zoom(g, photo, aspect, 1 / 1.03), 'move')}>−</button>
-        <button className="icon secondary" aria-label={t.zoomIn} onClick={() => set(zoom(g, photo, aspect, 1.03), 'move')}>+</button>
-        <button className="secondary" onClick={turn}><Icon name="turn" />&nbsp;{t.turn}</button>
-        <button className="secondary" aria-pressed={g.flipX} onClick={() => set({ ...g, flipX: !g.flipX }, `flip${Date.now()}`)}><Icon name="flip" />&nbsp;{t.flip}</button>
-      </div>
+      {edit.head
+        ? <button className="secondary" onClick={() => set(fitHead(g, photo, edit.head!, targetOf(preset)), 'refit')}>{t.refit}</button>
+        : <button className="secondary" onClick={mark}>{t.mark}</button>}
+      {enlargement(g, photo, preset.outputPx.value) > 1.01 && <p className="notice">{t.soft}</p>}
       {g.flipX && preset.isOfficialDocument && <p className="notice" role="status">{t.flipNote}</p>}
       <label className={css.slider}><span>{t.straighten}</span><span className={css.value} aria-hidden="true">{(way * g.straightenDeg).toFixed(1)}°</span>
         <input type="range" min={-MAX_STRAIGHTEN} max={MAX_STRAIGHTEN} step={0.1} value={way * g.straightenDeg} onChange={(e) => set({ ...g, straightenDeg: way * Number(e.target.value) }, 'straighten')} />
