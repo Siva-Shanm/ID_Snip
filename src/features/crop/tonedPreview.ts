@@ -4,7 +4,16 @@ import { applyTone, sharpen } from '../../engine/render/tone';
 import type { Adjust, Point } from '../../engine/types';
 
 /** `photo` never changes. `base` is the same with the background taken out. `work` has the light and colour applied. */
-interface Layer { canvas: HTMLCanvasElement; photo: ImageData; base: ImageData; work: ImageData }
+interface Layer { canvas: HTMLCanvasElement; photo: ImageData; base: ImageData; work: ImageData;
+  /** The mask with everything but the newest stroke, so drawing doesn't redo all of them on every move. */
+  settled?: { c: Cutout; feather: number; shift: number; strokes: Backdrop['strokes']; mask: Uint8Array<ArrayBuffer> };
+}
+/** Half the size each way, for the draft. */
+function halve(c: Cutout): Cutout {
+  const width = c.width >> 1, height = c.height >> 1, alpha = new Uint8Array(width * height), a = c.alpha, w = c.width;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const i = y * 2 * w + x * 2; alpha[y * width + x] = (a[i]! + a[i + 1]! + a[i + w]! + a[i + w + 1]!) / 4; }
+  return { width, height, alpha, area: c.area };
+}
 const canvasOf = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return { c, ctx: c.getContext('2d', { willReadFrequently: true })! }; };
 
 /**
@@ -13,9 +22,8 @@ const canvasOf = (w: number, h: number) => { const c = document.createElement('c
  */
 export class TonedPreview {
   private full: Layer; private draft: Layer;
+  private small?: { of: Cutout; c: Cutout };
   private last?: { a: Adjust; b?: Backdrop; c?: Cutout }; private timer = 0;
-  /** The mask with everything but the newest stroke, so drawing doesn't redo all of them on every move. */
-  private settled?: { c: Cutout; feather: number; shift: number; strokes: Backdrop['strokes']; mask: Uint8Array<ArrayBuffer> };
   canvas: HTMLCanvasElement;
   constructor(readonly photo: Photo, private redraw: () => void) {
     const layer = (scale: number): Layer => {
@@ -27,20 +35,20 @@ export class TonedPreview {
     this.full = layer(1); this.draft = layer(0.5);
     this.canvas = this.full.canvas;
   }
-  private mask(c: Cutout, b: Backdrop): Uint8Array {
-    const before = b.strokes.slice(0, -1), s = this.settled;
+  private mask(l: Layer, c: Cutout, b: Backdrop): Uint8Array {
+    const before = b.strokes.slice(0, -1), s = l.settled;
     if (!s || s.c !== c || s.feather !== b.feather || s.shift !== b.shift || s.strokes.length !== before.length || s.strokes.some((x, i) => x !== before[i])) {
       const mask = edgesOf(c, b);
       for (const stroke of before) touchUp(mask, c, stroke, this.photo);
-      this.settled = { c, feather: b.feather, shift: b.shift, strokes: before, mask };
+      l.settled = { c, feather: b.feather, shift: b.shift, strokes: before, mask };
     }
-    const mask = new Uint8Array(this.settled!.mask), newest = b.strokes.at(-1);
+    const mask = new Uint8Array(l.settled!.mask), newest = b.strokes.at(-1);
     if (newest) touchUp(mask, c, newest, this.photo);
     return mask;
   }
   private cut(l: Layer, c: Cutout | undefined, b: Backdrop | undefined, careful: boolean) {
     if (!b || !c) { l.base = l.photo; return; }
-    const { width: w, height: h } = l.photo, { image, area } = maskPicture(this.mask(c, b), c), small = canvasOf(image.width, image.height), { ctx } = canvasOf(w, h);
+    const { width: w, height: h } = l.photo, { image, area } = maskPicture(this.mask(l, c, b), c), small = canvasOf(image.width, image.height), { ctx } = canvasOf(w, h);
     small.ctx.putImageData(image, 0, 0);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(small.c, area.x * w, area.y * h, area.width * w, area.height * h);
@@ -66,7 +74,8 @@ export class TonedPreview {
     this.last = { a, b, c };
     clearTimeout(this.timer);
     if (!was && !b) return this.paint(this.full, a);
-    if (!same) this.cut(this.draft, c, b, false);
+    if (c && this.small?.of !== c) this.small = { of: c, c: halve(c) };
+    if (!same) this.cut(this.draft, this.small?.c, b, false);
     this.paint(this.draft, a);
     this.stale ||= !same;
     this.timer = window.setTimeout(() => {
