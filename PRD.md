@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | M0 in progress: test pages built, phone tests pending |
+| **Status** | M0 tests work on Windows, iOS and Android per the owner. Phone logs and M1 go-ahead pending |
 | **Date** | 29 December 2026 |
 | **Audience** | Claude Code, which will build this and keep discussing it with the owner |
 | **Name** | IDSnip (working title, may change) |

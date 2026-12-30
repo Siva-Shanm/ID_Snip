@@ -1,6 +1,6 @@
 # M0 findings
 
-**No phone has been tested yet.** Everything under "Desktop" ran in Chromium on a Linux machine and says nothing about phones.
+**Owner's report, 30 December 2026: everything works on Windows, iOS and Android.** No logs, OS versions, timings or per-phone details were given yet, so the table below stays open on those. Everything under "Desktop" ran in Chromium on a Linux machine and says nothing about phones.
 
 ## Desktop results, 29 December 2026
 
@@ -34,13 +34,19 @@ Half precision looked the same as full. Quantised has now failed on both photos 
 
 ## Phones
 
+Overall result from the owner: works on iOS and Android. Which of the Android phones were used wasn't stated. Still not recorded:
+
+- Whether the Shortcut keeps full resolution (HEIC, Live Photo, 48 MP), and whether it opens Safari or the installed app
+- MODNet speed on the iPhone, and whether five runs in a row survive
+- OS versions and exact Android models
+
 | Phone | OS version | 1 Shortcut + Paste | 2 Face detection | 3 MODNet | 4 Share target |
 |---|---|---|---|---|---|
-| iPhone 13 Pro | ? | untested | untested | untested | n/a |
-| Galaxy Note 20 | ? | n/a | untested | optional | untested |
-| Galaxy A (1), model? | ? | n/a | untested | optional | untested |
-| Galaxy A (2), model? | ? | n/a | untested | optional | untested |
-| Honor, model? | ? | n/a | untested | optional | untested |
+| iPhone 13 Pro | ? | works, details missing | works, details missing | works, details missing | n/a |
+| Galaxy Note 20 | ? | n/a | not itemised | not itemised | not itemised |
+| Galaxy A (1), model? | ? | n/a | not itemised | not itemised | not itemised |
+| Galaxy A (2), model? | ? | n/a | not itemised | not itemised | not itemised |
+| Honor, model? | ? | n/a | not itemised | not itemised | not itemised |
 
 Type the phone and OS version on the first page, run the tests, tap **Copy results**, and send the text over.
 
@@ -57,4 +63,8 @@ Type the phone and OS version on the first page, run the tests, tap **Copy resul
 ## Recommendations
 
 - MODNet: use half precision, drop quantised. Provisional, based on two photos on desktop.
-- Everything else needs the phone results.
+- iPhone Shortcut and Paste: continue, provided the logs show full resolution.
+- MediaPipe: continue with 0.10.35 pinned and the CSP block kept.
+- Android share target: continue.
+
+The owner still has to give the go-ahead for M1.
