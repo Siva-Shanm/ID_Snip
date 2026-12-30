@@ -118,7 +118,7 @@ export function Stage({ guides, compare, picking, onPicked, brush, view, setView
   const fingers = useRef(new Map<number, Point>()), drawing = useRef<{ strokes: Stroke[]; stroke: Stroke; key: string } | undefined>(undefined);
   const paint = () => {
     const d = drawing.current, b = useApp.getState().edit.backdrop;
-    if (d && b) change({ backdrop: { ...b, strokes: [...d.strokes, { ...d.stroke, points: [...d.stroke.points] }] } }, d.key);
+    if (d && b) change({ backdrop: { ...b, strokes: [...d.strokes, { ...d.stroke, points: [...d.stroke.points] }] } }, d.key, true);
   };
   const look = (dx: number, dy: number) => { const c = middle.current; middle.current = { x: limit(c.x + dx, size.w, f.w), y: limit(c.y + dy, size.h, f.h) }; setTick((n) => n + 1); };
   const follow = (e: PointerEvent) => {
@@ -141,7 +141,7 @@ export function Stage({ guides, compare, picking, onPicked, brush, view, setView
     follow(e);
     if (fingers.current.size > 1) { // a second finger means zoom, so take back the dot the first one made
       const d = drawing.current, b = useApp.getState().edit.backdrop;
-      if (d && b && d.stroke.points.length < 6) change({ backdrop: { ...b, strokes: d.strokes } }, d.key);
+      if (d && b && d.stroke.points.length < 6) change({ backdrop: { ...b, strokes: d.strokes } }, d.key, true);
       drawing.current = undefined;
       return;
     }

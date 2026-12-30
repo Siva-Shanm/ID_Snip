@@ -38,8 +38,9 @@ export function go(screen: Screen, replace = false) {
 
 // Slider drags and pans arrive as many small changes. Same key in quick succession is one undo step.
 let lastKey = '', lastAt = 0;
-export function change(edit: Partial<EditState>, key: string) {
-  const s = get(), now = Date.now(), merge = key === lastKey && now - lastAt < 800;
+/** `whole` is for things with a clear start and end, like a brush stroke: one undo step however long it takes. */
+export function change(edit: Partial<EditState>, key: string, whole = false) {
+  const s = get(), now = Date.now(), merge = key === lastKey && (whole || now - lastAt < 800);
   lastKey = key; lastAt = now;
   set({ edit: { ...s.edit, ...edit }, past: merge ? s.past : [...s.past, s.edit].slice(-HISTORY_LIMIT), future: [], saved: false });
 }

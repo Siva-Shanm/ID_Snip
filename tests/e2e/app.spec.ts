@@ -427,7 +427,9 @@ test('touching up by hand, and undoing it', async ({ page, site }) => {
   await page.getByRole('button', { name: 'Touch up by hand' }).click();
   await page.getByLabel('Brush size').fill('60');
   const { c, p: before } = await middle(), x = c.x + c.width / 2, y = c.y + c.height / 2;
-  await page.mouse.move(x - 40, y); await page.mouse.down(); await page.mouse.move(x + 40, y, { steps: 6 }); await page.mouse.up();
+  await page.mouse.move(x - 40, y); await page.mouse.down(); await page.mouse.move(x, y, { steps: 3 });
+  await page.waitForTimeout(900); // a pause mustn't split the stroke into two undo steps
+  await page.mouse.move(x + 40, y, { steps: 3 }); await page.mouse.up();
   await expect.poll(async () => (await middle()).p[2]! - (await middle()).p[0]!).toBeGreaterThan(20); // blue shows through the face
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await middle()).p).toEqual(before);
