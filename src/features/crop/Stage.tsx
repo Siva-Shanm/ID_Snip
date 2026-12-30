@@ -5,6 +5,10 @@ import { angleOf, frameToSource, pan, sourceToFrame, zoom } from '../../engine/g
 import { neutralise } from '../../engine/render/tone';
 import { NO_ADJUST, type Head, type Point } from '../../engine/types';
 import { CLEAR, type Stroke } from '../../engine/cutout/mask';
+import { drawBack, drawCoat } from '../../engine/coat/wear';
+import { nudge } from '../coat/CoatPanel';
+import { adjustCoat } from '../coat/coat';
+import { CoatHandles } from '../coat/CoatHandles';
 import type { Brush } from '../backdrop/BackdropPanel';
 import { TonedPreview } from './tonedPreview';
 import type { PhotoPreset } from '../../presets/types';
@@ -50,11 +54,11 @@ function drawRulers(ctx: CanvasRenderingContext2D, f: Frame, preset: PhotoPreset
   ctx.save(); ctx.translate(f.x - 14, f.y + 28); ctx.rotate(-Math.PI / 2); ctx.fillText(`${height} ${text.crop.unit}`, 0, 0); ctx.restore();
 }
 
-export function Stage({ guides, compare, picking, onPicked, brush, view, setView }: {
+export function Stage({ guides, compare, picking, onPicked, brush, coat: dressing, view, setView }: {
   guides: boolean; compare: boolean; picking: boolean; onPicked: () => void;
-  /** Set while touching up the background. Then one finger paints, and the view can zoom without changing the crop. */ brush?: Brush; view: number; setView: (z: number) => void;
+  /** On the Coat tab. Then dragging moves the coat, once there is one. */ coat: boolean; /** Set while touching up the background. Then one finger paints, and the view can zoom without changing the crop. */ brush?: Brush; view: number; setView: (z: number) => void;
 }) {
-  const cutout = useApp((s) => s.cutout);
+  const cutout = useApp((s) => s.cutout), parts = useApp((s) => s.parts), hung = useApp((s) => s.coatPicture);
   const photo = useApp((s) => s.photo)!, preset = useApp((s) => s.preset)!, edit = useApp((s) => s.edit);
   const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const toned = useRef<TonedPreview | null>(null);
@@ -64,7 +68,8 @@ export function Stage({ guides, compare, picking, onPicked, brush, view, setView
   // The spot of the frame in the middle of the view. Starts at the hair, where most touch-ups are.
   const middle = useRef<Point>({ x: 0.5, y: 0.3 }), z = brush ? view : 1, limit = (v: number, room: number, length: number) => { const e = Math.min(0.5, room / 2 / length); return Math.min(1 - e, Math.max(e, v)); };
   const f = z === 1 ? whole : { w: whole.w * z, h: whole.h * z, x: size.w / 2 - limit(middle.current.x, size.w, whole.w * z) * whole.w * z, y: size.h / 2 - limit(middle.current.y, size.h, whole.h * z) * whole.h * z };
-  const backdrop = cutout ? edit.backdrop : undefined, ring = useRef<HTMLDivElement>(null), radius = brush ? 3 + brush.size * 0.5 : 0;
+  const backdrop = cutout ? edit.backdrop : undefined, worn = backdrop && edit.coat && parts && hung?.id === edit.coat.id ? { coat: edit.coat, parts, picture: hung.picture } : undefined, holding = dressing && !!worn;
+  const ring = useRef<HTMLDivElement>(null), radius = brush ? 3 + brush.size * 0.5 : 0;
 
   useLayoutEffect(() => {
     const el = box.current!;
@@ -78,7 +83,7 @@ export function Stage({ guides, compare, picking, onPicked, brush, view, setView
     if (!size.w) return;
     const id = requestAnimationFrame(() => {
       if (toned.current?.photo !== photo) { toned.current?.stop(); toned.current = new TonedPreview(photo, () => setTick((n) => n + 1)); }
-      toned.current.update(compare ? NO_ADJUST : edit.adjust, backdrop, cutout);
+      toned.current.update(compare ? NO_ADJUST : edit.adjust, backdrop, cutout, worn);
       const c = canvas.current!, dpr = Math.min(3, devicePixelRatio), ctx = c.getContext('2d')!;
       if (c.width !== Math.round(size.w * dpr) || c.height !== Math.round(size.h * dpr)) { c.width = Math.round(size.w * dpr); c.height = Math.round(size.h * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -99,7 +104,10 @@ export function Stage({ guides, compare, picking, onPicked, brush, view, setView
       ctx.imageSmoothingQuality = 'high';
       // A faint copy of the original, to show what can be painted back in.
       if (brush) { ctx.globalAlpha = 0.3; ctx.drawImage(photo.preview, -g.crop.cx * photo.width, -g.crop.cy * photo.height, photo.width, photo.height); ctx.globalAlpha = 1; }
-      ctx.drawImage(toned.current.canvas, -g.crop.cx * photo.width, -g.crop.cy * photo.height, photo.width, photo.height);
+      ctx.translate(-g.crop.cx * photo.width, -g.crop.cy * photo.height);
+      if (worn && toned.current.coat) drawBack(ctx, worn.coat, photo, worn.parts.light, compare ? NO_ADJUST : edit.adjust);
+      ctx.drawImage(toned.current.canvas, 0, 0, photo.width, photo.height);
+      if (worn && toned.current.coat && toned.current.over) { drawCoat(ctx, toned.current.coat, worn.coat, photo); ctx.drawImage(toned.current.over, 0, 0, photo.width, photo.height); }
       ctx.restore();
       ctx.beginPath(); ctx.rect(0, 0, size.w, size.h); ctx.rect(f.x, f.y, f.w, f.h);
       ctx.fillStyle = 'rgba(233,235,236,.78)'; ctx.fill('evenodd');
@@ -164,6 +172,11 @@ export function Stage({ guides, compare, picking, onPicked, brush, view, setView
       drawing.current.stroke.points.push(frameToSource(g, photo, aspect, now));
       return paint();
     }
+    const coat = useApp.getState().edit.coat;
+    if (holding && coat) {
+      const a = frameToSource(g, photo, aspect, was), b = frameToSource(g, photo, aspect, now), half = other ? 0.5 : 1, dist = (p: Point) => Math.hypot((p.x - other!.x) * aspect, p.y - other!.y);
+      return adjustCoat({ x: coat.x + (b.x - a.x) * half, y: coat.y + (b.y - a.y) * half, scale: other && dist(was) > 0.02 ? coat.scale * (dist(now) / dist(was)) : coat.scale }, 'coat-move');
+    }
     let next = useApp.getState().edit.geometry;
     if (other) {
       const dist = (p: Point) => Math.hypot((p.x - other.x) * aspect, p.y - other.y);
@@ -178,6 +191,7 @@ export function Stage({ guides, compare, picking, onPicked, brush, view, setView
   wheel.current = (e) => {
     e.preventDefault();
     if (brush) return e.ctrlKey ? setView(Math.min(6, Math.max(1, view * Math.exp(-e.deltaY * 0.01)))) : look(e.deltaX / f.w, e.deltaY / f.h);
+    if (holding) return adjustCoat({ scale: edit.coat!.scale * Math.exp(-e.deltaY * 0.0008) }, 'coat-size');
     move(zoom(g, photo, aspect, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), toFrame(e)));
   };
   useEffect(() => {
@@ -188,7 +202,9 @@ export function Stage({ guides, compare, picking, onPicked, brush, view, setView
   const keys = (e: KeyboardEvent) => {
     const s = e.shiftKey ? 0.05 : 0.01;
     const by = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key];
-    if (brush) { if (by) look(by[0]! * 5, by[1]! * 5); else return; } else if (by) move(pan(g, photo, aspect, by[0]!, by[1]!));
+    if (brush) { if (by) look(by[0]! * 5, by[1]! * 5); else return; }
+    else if (holding) { if (by) nudge(Math.sign(by[0]!), Math.sign(by[1]!), s / 2); else if ('+=-'.includes(e.key)) adjustCoat({ scale: edit.coat!.scale * (e.key === '-' ? 1 / 1.02 : 1.02) }, 'coat-size'); else return; }
+    else if (by) move(pan(g, photo, aspect, by[0]!, by[1]!));
     else if (e.key === '+' || e.key === '=') move(zoom(g, photo, aspect, 1.03));
     else if (e.key === '-') move(zoom(g, photo, aspect, 1 / 1.03));
     else return;
@@ -197,9 +213,10 @@ export function Stage({ guides, compare, picking, onPicked, brush, view, setView
 
   return (
     <div ref={box} className={css.stage}>
-      <canvas ref={canvas} className={picking ? css.picking : brush ? css.painting : undefined} tabIndex={0} role="application" aria-label={brush ? text.backdrop.stage : text.crop.stage}
+      <canvas ref={canvas} className={picking ? css.picking : brush ? css.painting : undefined} tabIndex={0} role="application" aria-label={brush ? text.backdrop.stage : holding ? text.coat.stage : text.crop.stage}
         onPointerDown={down} onPointerMove={drag} onPointerUp={up} onPointerCancel={up} onKeyDown={keys} onPointerLeave={() => { if (ring.current) ring.current.style.opacity = '0'; }} />
       {brush && <div ref={ring} className={css.ring} style={{ width: radius * 2, height: radius * 2 }} aria-hidden="true" />}
+      {holding && size.w > 0 && <CoatHandles coat={edit.coat!} toFrame={toFrame} place={(p) => { const q = sourceToFrame(g, photo, aspect, p); return { x: f.x + q.x * f.w, y: f.y + q.y * f.h }; }} source={(p) => frameToSource(g, photo, aspect, p)} />}
       {guides && edit.head && size.w > 0 && (['crown', 'chin'] as const).map((which) => <HeadLine key={which} which={which} head={edit.head!} frame={f} toFrame={toFrame} />)}
     </div>
   );

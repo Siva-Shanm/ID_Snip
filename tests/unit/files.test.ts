@@ -160,6 +160,10 @@ describe('checks', () => {
     expect(run({ measured: { sharpness: 1, sides: 3, glare: 0, shadow: 0, backdrop: { distance: 200, spread: 3 } } })).toMatchObject({ blur: 'soft', light: 'uneven', background: 'colour' });
     expect(run({ state: { geometry: { ...state.geometry, crop: { cx: 0.6, cy: 0.5, height: 0.3 } } } })).toMatchObject({ centre: 'off', resolution: 'small', head: 'big' });
   });
+  it('mentions a coat before anything else that was changed', () => {
+    const coat = { id: 'suit-navy', x: 0.5, y: 0.9, scale: 0.2, rotation: 0, widthScale: 1 };
+    expect(run({ state: { backdrop: newBackdrop('#FFFFFF'), coat } }).edits).toBe('coat');
+  });
   it('tells a broken rule from a hint', () => {
     const verdict = (id: string, over: Parameters<typeof run>[0]) => list(over).find((c) => c.id === id)?.verdict;
     const wall = { ...measured, backdrop: { distance: 200, spread: 3 } }, tight = { geometry: { ...state.geometry, crop: { cx: 0.5, cy: 0.5, height: 0.8 } } }, wide = { geometry: { ...state.geometry, crop: { cx: 0.5, cy: 0.4, height: 1 } } };

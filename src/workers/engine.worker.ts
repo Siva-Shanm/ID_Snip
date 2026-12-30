@@ -8,6 +8,8 @@ import { covers, cutoutArea, findCrown, modelSize } from '../engine/cutout/area'
 import { closeArea, combine, soften, type Matte } from '../engine/cutout/combine';
 import { CLEAR, newBackdrop, placeOn, rgb, turnBack, type Area, type Cutout } from '../engine/cutout/mask';
 import { backdrop, edge, faceRect, lighting, sharpness, type Measured } from '../engine/checks/checks';
+import { coatUrl } from '../engine/coat/coats';
+import { findParts, partsArea, type Classes, type Parts } from '../engine/coat/parts';
 import type { SniffedType } from '../engine/decode/sniff';
 import { makePdf } from '../engine/encode/pdf';
 import { cutTiles, lowestGoodQuality, luminance, pickTiles, ssim } from '../engine/encode/similarity';
@@ -16,10 +18,11 @@ import { cleanFile, readWebp } from '../engine/metadata/clean';
 import { readJpeg, setJpegDpi } from '../engine/metadata/jpeg';
 import { readPng, setPngDpi } from '../engine/metadata/png';
 import { cutLines, rulerLines, RULER_MM, type Sheet } from '../engine/print/layout';
-import { render } from '../engine/render/render';
+import { render, type Wardrobe } from '../engine/render/render';
 import { cleanSignature, inkBounds, inkMask, type SignatureLook } from '../engine/signature/clean';
 import { MIME, NO_ADJUST, type EditState, type Face, type FileFormat, type Geometry, type Head, type ImageFormat, type Size } from '../engine/types';
 import { createFaceFinder, type FaceFinder } from '../engine/vision/face';
+import { segment } from '../engine/vision/segment';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 export interface ExportRequest {
@@ -47,15 +50,15 @@ export interface CompressResult extends ExportResult {
 export interface SheetRequest { state: EditState; photo: Size; sheet: Sheet; lines: boolean; format: 'pdf' | 'jpg'; dpi: number; background: string; note: string }
 export interface SignatureRequest { geometry: Geometry; out: Size; dpi: number; look: SignatureLook; format: 'jpg' | 'png'; limits: Limits }
 
-let photo: ImageBitmap | undefined, cutout: Cutout | undefined;
+let photo: ImageBitmap | undefined, cutout: Cutout | undefined, parts: Parts | undefined, coat: { id: string; picture: ImageBitmap } | undefined;
 let heicFailures = 0; // browsers remember a failed import, so a retry needs a new address
 let finder: Promise<FaceFinder> | undefined;
 const size = (b: ImageBitmap): Size => ({ width: b.width, height: b.height });
 const need = () => { if (!photo) throw new Error('no-photo'); return photo; };
 
 const engine = {
-  setPhoto(bitmap: ImageBitmap) { photo?.close(); photo = bitmap; cutout = undefined; },
-  clearPhoto() { photo?.close(); photo = cutout = undefined; },
+  setPhoto(bitmap: ImageBitmap) { photo?.close(); photo = bitmap; cutout = parts = undefined; },
+  clearPhoto() { photo?.close(); photo = cutout = parts = undefined; },
 
   async findFaces(): Promise<Face[]> {
     finder ??= createFaceFinder().catch((e) => { finder = undefined; throw e; });
@@ -79,6 +82,17 @@ const engine = {
     return { cutout, head: face && findCrown(cutout, face, src) };
   },
 
+  /** Finds hair, neck and clothes, for putting a coat on. `classes` is only passed when the page had to run the model instead. */
+  async findParts({ head, quarter, faceWidth, classes }: { head: Head; quarter: number; faceWidth?: number; classes?: Classes }): Promise<Parts> {
+    const p = need(), src = size(p), { area, px } = this.partsInput({ head, quarter }), found = classes ?? (await segment(px));
+    if (photo !== p) throw new Error('no-photo');
+    return (parts = findParts(found, px.data, px, area, head, faceWidth, src, quarter));
+  },
+  partsInput({ head, quarter }: { head: Head; quarter: number }): { area: Area; px: ImageData } {
+    const area = partsArea(head, size(need()));
+    return { area, px: upright(area, quarter, 448) };
+  },
+
   async decodeHeic(file: Blob): Promise<ImageBitmap> {
     const url = `/vendor/heic-to-1.6.7/heic-to.js${heicFailures ? `?try=${heicFailures}` : ''}`;
     const { heicTo } = (await import(/* @vite-ignore */ url).catch((e) => { heicFailures++; throw e; })) as typeof import('heic-to/csp');
@@ -87,14 +101,14 @@ const engine = {
   },
 
   async exportPhoto({ state, out, dpi, format, limits, background }: ExportRequest): Promise<ExportResult> {
-    const p = need();
-    return send(await save(render(p, size(p), state, out, format === 'jpg' || format === 'pdf' ? background : null, cutout), dpi, format, limits));
+    const p = need(), worn = await wear(state);
+    return send(await save(render(p, size(p), state, out, format === 'jpg' || format === 'pdf' ? background : null, cutout, worn), dpi, format, limits));
   },
 
   /** What the checks need to know about the picture itself. */
-  measure({ state, out, background, face }: { state: EditState; out: Size; background: string; face?: Face }): Measured {
-    const p = need(), b = state.backdrop, known = !!cutout && (!!b || covers(cutout.area, state.geometry, size(p), out.width / out.height));
-    const cut = known ? render(p, size(p), { ...state, backdrop: { ...(b ?? newBackdrop(CLEAR)), colour: CLEAR } }, out, null, cutout) : undefined;
+  async measure({ state, out, background, face }: { state: EditState; out: Size; background: string; face?: Face }): Promise<Measured> {
+    const worn = await wear(state), p = need(), b = state.backdrop, known = !!cutout && (!!b || covers(cutout.area, state.geometry, size(p), out.width / out.height));
+    const cut = known ? render(p, size(p), { ...state, backdrop: { ...(b ?? newBackdrop(CLEAR)), colour: CLEAR } }, out, null, cutout, worn) : undefined;
     let image: ImageData;
     if (cut && b) { image = new ImageData(new Uint8ClampedArray(cut.data), out.width, out.height); placeOn(image.data, [], rgb(b.colour === CLEAR ? background : b.colour)); } else image = render(p, size(p), state, out, background);
     const wanted = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16)) as [number, number, number];
@@ -165,19 +179,19 @@ const engine = {
   },
 
   async printSheet({ state, photo: mm, sheet, lines, format, dpi, background, note }: SheetRequest): Promise<ExportResult> {
-    const p = need(), px = (v: number, d: number) => Math.max(1, Math.round((v / 25.4) * d));
+    const worn = await wear(state), p = need(), px = (v: number, d: number) => Math.max(1, Math.round((v / 25.4) * d));
     const cuts = lines ? cutLines(sheet, mm) : [], ruler = rulerLines(sheet);
     const label = sheet.ruler && { x: sheet.ruler.x + RULER_MM + 2, y: sheet.ruler.y, size: 2.6, text: note };
     if (format === 'pdf') {
       const out = { width: px(mm.width, PRINT_DPI), height: px(mm.height, PRINT_DPI) };
-      const jpeg = new Uint8Array(await encodeJpeg(render(p, size(p), state, out, background, cutout), { quality: PRINT_QUALITY }));
+      const jpeg = new Uint8Array(await encodeJpeg(render(p, size(p), state, out, background, cutout, worn), { quality: PRINT_QUALITY }));
       const bytes = makePdf({
         ...sheet.page, image: { jpeg, ...out }, places: sheet.places.map((at) => ({ ...at, ...mm })), texts: label && [label],
         lines: [...cuts.map((l) => ({ ...l, width: 0.1, grey: 0.55 })), ...ruler.map((l) => ({ ...l, width: 0.15, grey: 0 }))],
       });
       return send({ bytes, format, status: 'ok', ...out });
     }
-    const image = render(p, size(p), state, { width: px(mm.width, dpi), height: px(mm.height, dpi) }, background, cutout);
+    const image = render(p, size(p), state, { width: px(mm.width, dpi), height: px(mm.height, dpi) }, background, cutout, worn);
     const page = new OffscreenCanvas(px(sheet.page.width, dpi), px(sheet.page.height, dpi)), ctx = page.getContext('2d')!, at = (v: number) => Math.round((v / 25.4) * dpi);
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, page.width, page.height);
     for (const { x, y } of sheet.places) ctx.putImageData(image, at(x), at(y));
@@ -208,9 +222,23 @@ const engine = {
 
 /** Encodes to the limits. The DPI and any PDF wrapper go on inside the search, so the size that's checked is the size that's saved. */
 export interface Look { kind: 'wide' | 'close' | 'soft'; area: Area; px: ImageData }
-/** One part of the photo at the size the model wants. */
-function upright(area: Area, quarter: number): ImageData {
-  const p = need(), src = size(p), out = modelSize(area, src, quarter), w = area.width * src.width, h = area.height * src.height, up = quarter % 2 ? { w: out.height, h: out.width } : { w: out.width, h: out.height };
+/** The chosen coat's picture. The browser or the offline copy keeps it, so only the last one stays in memory. */
+async function wear(state: EditState): Promise<Wardrobe | undefined> {
+  if (!state.coat || !parts) return undefined;
+  const { id } = state.coat;
+  if (coat?.id !== id) {
+    const res = await fetch(coatUrl(id));
+    if (!res.ok) throw new Error(`coat: HTTP ${res.status}`);
+    const picture = await createImageBitmap(await res.blob());
+    coat = { id, picture }; // the old one may still be drawing for someone else, so it's left to the garbage collector
+    return { picture, parts };
+  }
+  return { picture: coat.picture, parts };
+}
+/** One part of the photo, turned upright, at the size the model wants. */
+function upright(area: Area, quarter: number, longest?: number): ImageData {
+  const p = need(), src = size(p), w = area.width * src.width, h = area.height * src.height, k = (longest ?? 0) / Math.max(w, h), flat = { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) };
+  const out = !longest ? modelSize(area, src, quarter) : quarter % 2 ? { width: flat.height, height: flat.width } : flat, up = quarter % 2 ? { w: out.height, h: out.width } : { w: out.width, h: out.height };
   let from: CanvasImageSource = p, at = [area.x * src.width, area.y * src.height, w, h] as const;
   // In two steps when shrinking a lot, or fine hair turns into noise in some browsers.
   if (w > up.w * 2) {

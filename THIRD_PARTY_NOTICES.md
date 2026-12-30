@@ -12,8 +12,10 @@ Everything below is served from our own site. Exact files, versions and SHA-256 
 | [@jsquash/jpeg, @jsquash/png](https://github.com/jamsinclair/jSquash) | Writing JPG and PNG | Apache-2.0. Contains MozJPEG, which is based in part on the work of the Independent JPEG Group |
 | [@jsquash/webp](https://github.com/jamsinclair/jSquash) 1.5.0 | Writing WebP | Apache-2.0. Contains libwebp, BSD-3-Clause, notice below |
 | [@jsquash/oxipng](https://github.com/jamsinclair/jSquash) 2.3.0 | Making PNGs smaller | Apache-2.0. Contains [OxiPNG](https://github.com/shssoichiro/oxipng), MIT |
-| [@mediapipe/tasks-vision](https://github.com/google-ai-edge/mediapipe) 0.10.35 | Running the face model | Apache-2.0 |
+| [@mediapipe/tasks-vision](https://github.com/google-ai-edge/mediapipe) 0.10.35 | Running the face and coat models | Apache-2.0 |
 | MediaPipe Face Landmarker model: BlazeFace (short range), Face Mesh V2, Blendshape V2 | Finding the face | Apache-2.0, per each model card |
+| MediaPipe Selfie Multiclass segmenter model (256 × 256) | Telling hair, skin and clothes apart | Apache-2.0, per its model card |
+| Coat pictures | Coats | Made from two public-domain NASA photos. Details in [coats/SOURCES.md](coats/SOURCES.md) |
 | [onnxruntime-web](https://github.com/microsoft/onnxruntime) 1.31.1 | Running the background model | MIT, notice below. Its own dependencies are listed in its [ThirdPartyNotices.txt](https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt) |
 | [MODNet](https://github.com/ZHKKKe/MODNet), converted to ONNX by [Xenova](https://huggingface.co/Xenova/modnet) | Cutting out the person | Apache-2.0 |
 | [heic-to](https://github.com/hoppergee/heic-to) 1.6.7, which contains [libheif](https://github.com/strukturag/libheif) | Opening HEIC photos in browsers that can't | LGPL-3.0. Unmodified, loaded as a separate file you can replace: `/vendor/heic-to-1.6.7/heic-to.js` |

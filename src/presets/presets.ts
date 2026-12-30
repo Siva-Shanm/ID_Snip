@@ -4,13 +4,13 @@ import type { PhotoPreset } from './types';
 
 const KW_PASSPORT = 'https://e.gov.kw/sites/kgoenglish/Pages/Services/MOI/ApplyforPassport.aspx';
 const KW_CIVIL = 'https://services.paci.gov.kw/cr/non-kuwaiti/photo?lang=en';
-const VISAFOTO = 'https://visafoto.com/kw-id-card-4x6cm-photo';
+const VISAFOTO = 'https://visafoto.com/kuwait/id-card-application';
 const TOI = 'https://timesofindia.indiatimes.com/world/middle-east/want-to-update-your-civil-id-photo-in-kuwait-heres-how-to-do-it-online-via-sahel/articleshow/123010632.cms';
 const IN_PARIS = 'https://www.eoiparis.gov.in/content/Practical_Guidelines_Uploading_Photo_Signature_29_April_26.pdf';
 const IN_REUNION = 'https://cgireunion.gov.in/public/upload_document/1763964460.pdf';
 const PHOTOGOV = 'https://photogov.net/knowledge/requirements/indian-passport-photo-requirements/';
 /** Both Indian PDFs were opened and read on this date. */
-const OPENED = '2026-12-29';
+const OPENED = '2026-12-30';
 /** No official colour code was found, so this is just a sensible blue. */
 const BLUE = { name: 'Blue', hex: '#4A90D9' };
 
@@ -62,7 +62,7 @@ export const PRESETS: PhotoPreset[] = [
     maxBytes: { value: maxKb(2000), confidence: 'official-unopened', sourceUrl: KW_CIVIL },
     headHeightRatio: { value: { min: 0.7, target: 0.75, max: 0.8 }, confidence: 'third-party', sourceUrl: TOI },
     topMarginRatio: 0.1, isOfficialDocument: true,
-    notes: ['Sources disagree on the background: most say blue, one says white. Check before you upload.'],
+    notes: ['Sources disagree on the background: most say blue, one says white. Check before you upload.', 'They disagree on head size too. We use 70–80% from a news report. One photo site shows a smaller head, about 63%.'],
   },
 ];
 

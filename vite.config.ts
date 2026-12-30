@@ -12,7 +12,7 @@ export default defineConfig({
     react(),
     VitePWA({
       strategies: 'injectManifest', srcDir: 'src', filename: 'sw.ts', injectRegister: false,
-      injectManifest: { globPatterns: ['**/*.{html,js,css,wasm,png,webmanifest}'], globIgnores: ['vendor/**', 'models/**'], maximumFileSizeToCacheInBytes: 4_000_000 },
+      injectManifest: { globPatterns: ['**/*.{html,js,css,wasm,png,webp,webmanifest}'], globIgnores: ['vendor/**', 'models/**'], maximumFileSizeToCacheInBytes: 4_000_000 },
       manifest: {
         id: '/', name: APP_NAME, short_name: APP_NAME, description: 'ID and passport photos, made on your device.',
         start_url: '/', scope: '/', display: 'standalone', background_color: '#FFFFFF', theme_color: '#FFFFFF', lang: 'en',

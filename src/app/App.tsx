@@ -1,4 +1,4 @@
-import { useEffect, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type DragEvent, type ReactNode } from 'react';
 import { AddPhoto, PastePhoto } from '../features/import/AddPhoto';
 import { importPhoto } from '../features/import/importPhoto';
 import { Compress } from '../features/compress/Compress';
@@ -18,7 +18,7 @@ export function Header({ title, children }: { title: string; children?: ReactNod
   return (
     <header className="top">
       {!home && <button className="icon" aria-label={text.back} onClick={() => ((history.state as { screen?: string } | null) && history.length > 1 ? history.back() : go('home'))}><Icon name="back" /></button>}
-      <h1>{title}</h1>
+      <h1 tabIndex={-1}>{title}</h1>
       {children}
     </header>
   );
@@ -37,6 +37,13 @@ export function App() {
     document.addEventListener('paste', onPaste);
     return () => document.removeEventListener('paste', onPaste);
   }, []);
+  // A new screen starts at its title. Otherwise screen readers and the Tab key stay on a button that's gone.
+  const first = useRef(true);
+  useEffect(() => {
+    const title = document.querySelector('h1');
+    document.title = screen === 'home' || !title?.textContent ? APP_NAME : `${title.textContent} · ${APP_NAME}`;
+    if (first.current) first.current = false; else title?.focus({ preventScroll: true });
+  }, [screen]);
   const drop = (e: DragEvent) => {
     e.preventDefault();
     const f = image(e.dataTransfer.files) ?? e.dataTransfer.files[0];

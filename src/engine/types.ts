@@ -23,7 +23,9 @@ export interface Adjust {
 export const NO_ADJUST: Adjust = {
   exposure: 0, brightness: 0, contrast: 0, temperature: 0, tint: 0, saturation: 0, shadows: 0, highlights: 0, sharpen: 0,
 };
-export interface EditState { geometry: Geometry; head?: Head; adjust: Adjust; /** Only set once the cutout is ready. */ backdrop?: Backdrop }
+/** The collar's lowest point as a share of the photo. `scale` is the neck width it's sized for, as a share of the photo's height. The rotation is in degrees, before the photo is turned. */
+export interface Coat { id: string; x: number; y: number; scale: number; rotation: number; widthScale: number }
+export interface EditState { geometry: Geometry; head?: Head; adjust: Adjust; /** Only set once the cutout is ready. */ backdrop?: Backdrop; /** Needs a backdrop. */ coat?: Coat }
 
 /** Landmarks normalised to the source. `eyes` go left to right as seen in an upright photo. */
 export interface Face {

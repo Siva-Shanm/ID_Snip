@@ -63,7 +63,7 @@ function cancelCutout() {
 /** The Cancel button. A background that has no cutout to go with it goes too. */
 export function stopCutout() {
   cancelCutout();
-  if (get().edit.backdrop && !cutoutFits()) change({ backdrop: undefined }, `stop${Date.now()}`);
+  if (get().edit.backdrop && !cutoutFits()) change({ backdrop: undefined, coat: undefined }, `stop${Date.now()}`);
 }
 
 /** True when the cutout reaches everywhere the crop does. */
@@ -75,7 +75,7 @@ let asked: string | undefined;
 export const agree = () => (asked ? void setColour(asked, true) : void cut(true));
 export async function setColour(colour: string | undefined, agreed = false) {
   asked = colour;
-  if (!colour) return change({ backdrop: undefined }, 'backdrop');
+  if (!colour) return change({ backdrop: undefined, coat: undefined }, 'backdrop');
   if (!cutoutFits() && !(await cut(agreed))) return;
   const now = get().edit.backdrop;
   change({ backdrop: now ? { ...now, colour } : newBackdrop(colour) }, 'backdrop');

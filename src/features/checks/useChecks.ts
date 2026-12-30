@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { engine } from '../../app/engine';
 import { useApp } from '../../app/store';
 import { cutoutFits } from '../backdrop/cutout';
+import { coatReady } from '../coat/coat';
 import { runChecks, type Check, type Measured } from '../../engine/checks/checks';
 import type { FileFormat } from '../../engine/types';
 import { outputFor } from '../../presets/presets';
@@ -12,7 +13,7 @@ export function useChecks(format: FileFormat): Check[] | undefined {
   const face = status.is === 'several' ? undefined : faces[faceIndex];
   const [measured, setMeasured] = useState<{ edit: unknown; cutout: unknown; preset: unknown; face: unknown; m: Measured }>();
   const waiting = ['idle', 'finding', 'downloading'].includes(status.is), sized = preset && photo && outputFor(preset, edit.geometry.crop.height * photo.height).out;
-  const uncut = !!edit.backdrop && !cutoutFits();
+  const uncut = (!!edit.backdrop && !cutoutFits()) || !coatReady();
   useEffect(() => {
     if (!preset || !photo || !sized || waiting || uncut) return;
     let live = true;

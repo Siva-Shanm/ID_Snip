@@ -38,6 +38,12 @@ export const CROWN_COVER = 0.12;
 /** Share of the outline that may blend into the new background. */
 export const MAX_FAINT_EDGE = 0.35;
 
+// Coat
+/** Usual neck width as a share of the face's, for when hair or clothes hide the neck. */
+export const FACE_TO_NECK = 0.66; // seven portraits measured 0.50 to 0.72
+/** Necks measured outside this range, in face widths, are really hair or shoulders. */
+export const NECK_RANGE = [0.45, 1] as const;
+
 // Smaller files
 /** SSIM a file needs before we call it "looks the same". */
 export const SAME_LOOK = 0.985;

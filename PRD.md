@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| **Status** | M3 built and tested on desktop browsers. Still pending: the owner's phone tests of M2 and M3, a ruler check of a printed sheet, and the owner's verdict on at least 10 cutouts |
-| **Date** | 29 December 2026 |
+| **Status** | All milestones built and tested on desktop browsers. Still pending, all with the owner: phone tests since M1, a ruler check of a printed sheet, a verdict on cutouts and coats, a family test, and the licence |
+| **Date** | 30 December 2026 |
 | **Audience** | Claude Code, which will build this and keep discussing it with the owner |
 | **Name** | IDSnip (working title, may change) |
 
@@ -222,7 +222,7 @@ Add photo of a signature on paper, crop, clean up, choose size and KB limit, exp
 |---|---|---|
 | Kuwait passport: 4 × 5 cm, blue background, photo under 6 months old, straight face, hair off the face, hijab allowed with full face visible, no thick or coloured lenses, no blur or red-eye | [Kuwait Government Online](https://e.gov.kw/sites/kgoenglish/Pages/Services/MOI/ApplyforPassport.aspx) | High, official. The page gives no pixels, format or KB limit |
 | Civil ID: 2 MB max, JPEG, JPG, PNG or PDF | [PACI photo update page](https://services.paci.gov.kw/cr/non-kuwaiti/photo?lang=en) | High, official |
-| Civil ID: 4 × 6 cm, blue background | [Visafoto](https://visafoto.com/kw-id-card-4x6cm-photo) and other photo sites | Medium. One site listed white |
+| Civil ID: 4 × 6 cm, blue background, 500–800 × 700–1000 px | [Visafoto](https://visafoto.com/kuwait/id-card-application) and other photo sites | Medium. One site listed white. Visafoto's [other page](https://visafoto.com/kw-id-card-4x6cm-photo) gives a 38 mm head, about 63%, which conflicts with 70–80% |
 | Civil ID: 500×700 to 800×1000 px | [Kuwait Local](https://kuwaitlocal.com/news/steps-to-update-your-photo-on-civil-id) | Medium, unofficial |
 | Civil ID: about 500×750 px, face 70–80% of frame | [Times of India](https://timesofindia.indiatimes.com/world/middle-east/want-to-update-your-civil-id-photo-in-kuwait-heres-how-to-do-it-online-via-sahel/articleshow/123010632.cms) | Medium, news |
 | India: 630 × 810 px, white background, face 80–85%, eyes open, mouth closed, glasses off, head not tilted, "unaltered by computer software" | [Indian mission guidelines](https://cgireunion.gov.in/public/upload_document/1763964460.pdf) | High, official |
@@ -231,6 +231,8 @@ Add photo of a signature on paper, crop, clean up, choose size and KB limit, exp
 | India: 10 KB minimum | [PhotoGov](https://photogov.net/knowledge/requirements/indian-passport-photo-requirements/) | Low, third party |
 
 **KB conflict:** sources say 200 KB or 250 KB. Targeting 200 KB satisfies both.
+
+**Recheck, 30 December 2026:** both Indian PDFs were read again and every number still matches. The Kuwait government and PACI pages still refuse automated access, and so did Times of India.
 
 **Editing conflict:** Indian guidelines say photos must be unaltered by software, yet the Paris embassy's guide tells applicants to remove the background and replace it with white. So a background swap is common practice but still technically against the general wording. Warn; don't block. Retouching and coats have no such support.
 
@@ -552,6 +554,17 @@ Makes the person look like they're wearing a formal coat. The owner asked for th
 
 **Known weak spots:** long hair, tilted bodies, bulky clothes, bare shoulders and strong side lighting. When fit confidence is low, say so and start in manual mode.
 
+**As built, 30 December 2026**
+
+- Two cuts, a suit with a tie and a blazer, in black, charcoal and navy. They're named after the clothes, not men and women, so anyone can wear either.
+- Made from two public-domain NASA photos: clothes only, recoloured, no badges. See `coats/SOURCES.md`. They're 1467 and 1308 px wide, a bit under the 1500 asked for. An ID photo never shows them that large.
+- The back collar is a drawn shape in the coat's lining colour, not a second picture.
+- The old collar is painted over with the person's own neck colour. The slope of the shoulders isn't warped.
+- Picking a coat changes the background as well, because it needs the cutout.
+- A coat is taken off when switching to an official preset.
+- Low confidence means: a head covering, a neck that can't be seen, or a turned head. The app says so. The controls are always open.
+- Tried on 16 people: 15 from public-domain NASA portraits and one sample photo. Claude's own count is 14 believable. The two failures were a turned head and a spacesuit ring mistaken for skin. The fit was adjusted on these same photos, so expect a bit worse on new ones. **The owner's verdict is still open.**
+
 **Rules**
 
 - For official document presets, the tool is hidden behind *Show anyway* with this warning:
@@ -597,7 +610,7 @@ The core app must load fast. Heavy parts load only when needed, then stay cached
 | Core | UI, crop, edit, codecs, print, signature | Goal: under 2 MB compressed | First visit |
 | Face | MediaPipe runtime and landmarker | 11.2 MB (0.10.35) + 3.8 MB | First ID photo |
 | Background | ONNX runtime (WASM-only build) and MODNet at half precision | 14.9 MB + 13 MB | First background change, or finding the top of the head |
-| Coat | Multiclass segmenter and coat images | about 16 MB + images | First coat use |
+| Coat | Multiclass segmenter and coat images | 16.4 MB + 0.25 MB | First coat use |
 | HEIC | Decoder | Measure it | First HEIC file, if needed |
 
 - Show the size before a large download, and don't start one silently on mobile data where that can be detected.
@@ -621,10 +634,11 @@ The core app must load fast. Heavy parts load only when needed, then stay cached
 ├─ docs/
 │  ├─ iphone-shortcut.md
 │  └─ m0-findings.md
+├─ coats/                 # full-size coat pictures and their sources
 ├─ public/
 │  ├─ _headers            # Cloudflare security headers
-│  ├─ models/
-│  ├─ coats/
+│  ├─ models/             # downloaded by the build, not in git
+│  ├─ coats/              # small pictures for the picker
 │  └─ icons/
 ├─ src/
 │  ├─ app/                # routes, layout, install and offline UI
@@ -729,6 +743,18 @@ interface EditState {
 | Face detection, already loaded | under 1 s | under 0.3 s |
 | Export at a target KB | under 3 s | under 1 s |
 
+**Measured, 30 December 2026** with `node scripts/measure.mjs`, Chromium on a 4-core 2.1 GHz server. Slowing the page down four times is only a rough stand-in for a phone, and doesn't slow the workers. No phone has been timed yet.
+
+| Action | This computer | Page slowed 4× | Laptop target |
+|---|---|---|---|
+| First visit, 9 Mbps 4G | 0.9 s | 1.0 s | met |
+| Open a 12 MP JPG | 0.25 s | 0.74 s | met |
+| Slider to screen | 17 ms | 30 ms | about met (16 ms) |
+| Find the face, already downloaded | 0.8 s | 0.8 s | **missed** (0.3 s). Includes starting the model |
+| Save at a target KB | 0.34 s | 0.89 s | met |
+| Cut out the person | 4.2 s | 4.5 s | none set |
+| Fit a coat | 1.8 s | 1.4 s | none set |
+
 Anything over 300 ms shows progress. Heavy work never runs on the main thread.
 
 ---
@@ -804,6 +830,8 @@ Short, plain, slightly dry. A bit of humour is welcome in low-stakes moments. **
 - Real labels, visible focus, live announcements for progress and results.
 - Never rely on colour alone.
 - Works at 200% zoom.
+
+Checked by a test on every screen with axe-core, which only finds part of what can go wrong. Nobody has tried it with a screen reader yet.
 
 ---
 
@@ -991,6 +1019,11 @@ README should cover: what it does, a live demo, screenshots, how the KB targetin
 | MODNet at half precision, not the multiclass segmenter | Cleaner on 18 portraits | One runtime less, with worse edges |
 | Two or three looks per cutout, not one | Owner asked for cleaner cutouts, 30 December 2026. Removes stray blobs and halos | One look, about twice as fast |
 | Top of the head measured from the cutout | Removes the guess, and most of the manual work | Always asking people to drag the line |
+| M4 and M5 built in one go | Owner's request, 30 December 2026 | Stopping after each milestone |
+| Coats made from NASA photos | Real cloth, free to use, and nobody had to photograph any | Drawn coats, stock photos with unclear licences |
+| Picking a coat sets the background too | One tap instead of an error message | Asking people to change the background first |
+| Short screens use the side-by-side layout | At 200% zoom or on a phone held sideways, the tabs were out of view | Scrolling to reach them |
+| axe-core added for tests only | Finds accessibility mistakes on every push. MPL-2.0, and never shipped | Checking by hand only |
 | Name: IDSnip, for now | Owner's choice | Deadpan, Sit Still, Unsmile, Straightface and others were discussed |
 
 ---
@@ -1006,7 +1039,7 @@ README should cover: what it does, a live demo, screenshots, how the KB targetin
 **Can wait**
 
 4. Public or private repo at first? Is the MIT licence okay?
-5. Can you take photos of a few coats, or should Claude Code look for CC0 images?
+5. ~~Coat photos.~~ Answered: made from public-domain NASA photos.
 6. Has anyone in the family recently had a Kuwait Civil ID or passport photo accepted? Its size and background would help confirm the unofficial values.
 7. Is IDSnip final, given that IDSnap already exists?
 

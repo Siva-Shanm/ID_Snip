@@ -2,7 +2,7 @@
 
 Free, on-device ID photo PWA. Read [PRD.md](PRD.md) before working. Section 0 covers how to work with the owner.
 
-**Current milestone: M3** (background). Built and tested on desktop browsers, waiting for the owner to try 10 or more photos and run it on the iPhone. M2's phone test and ruler check are open too. Don't start M4 without a go-ahead.
+**All milestones, M0 to M5, are built** and tested on desktop browsers. What's left only the owner can do: phone tests of everything since M1, a ruler check of a printed sheet, a verdict on cutouts and coats, a family test, and confirming the MIT licence.
 
 https://id-snip.pages.dev is Cloudflare Pages and redeploys on every push.
 
@@ -32,12 +32,14 @@ https://id-snip.pages.dev is Cloudflare Pages and redeploys on every push.
 - `src/engine/`: pure image code, no React. `src/workers/`: runs it off the main thread
 - `src/presets/presets.ts`: the photo rules. `src/config/thresholds.ts`: every [TUNE] number
 - `src/ui/text.ts`: every sentence the app shows
-- `models/manifest.json`: large files, their hashes and licences
+- `models/manifest.json`: large files, their hashes and licences. `coats/`: the coat pictures and where they came from
+- `node scripts/measure.mjs`: times the speed targets in PRD 9.8
 
 ## Rules that are easy to forget
 
 - Only say something works on a phone if it was tried on that phone.
-- One milestone at a time. Stop and wait for a go-ahead.
+- New features need a go-ahead from the owner first.
+- Before a release, reopen the preset sources and update the dates.
 - When a decision changes, update the PRD and its decision log in the same commit.
 - The repo is public: never commit photos of friends or family.
 - Never save signatures between sessions.

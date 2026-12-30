@@ -13,6 +13,7 @@ await Promise.all(Object.values(packs).flatMap((p) => p.files).map(async ({ url,
   if (existing && sha(existing) === sha256) return;
   let bytes;
   if (source.startsWith('npm:')) bytes = await readFile(join(root, 'node_modules', source.slice(4)));
+  else if (source.startsWith('repo:')) bytes = await readFile(join(root, source.slice(5)));
   else {
     const res = await fetch(source);
     if (!res.ok) throw new Error(`${source}: HTTP ${res.status}`);

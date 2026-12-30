@@ -9,16 +9,22 @@ const BASE = '/vendor/mediapipe-0.10.35';
 let attempt = 0;
 
 /** Works in a worker or on the page. Every path is ours, so the library never reaches for its default CDN. */
-export async function createFaceFinder(): Promise<FaceFinder> {
+export async function loadVision(): Promise<typeof import('@mediapipe/tasks-vision')> {
   // Browsers remember a failed import, so a retry needs a new address.
-  const again = attempt++ ? `?try=${attempt}` : '';
-  const load = (file: string) => import(/* @vite-ignore */ `${BASE}/${file}${again}`);
+  const again = attempt ? `?try=${attempt}` : '';
+  const load = (file: string) => import(/* @vite-ignore */ `${BASE}/${file}${again}`).catch((e) => { attempt++; throw e; });
   const vision = (await load('vision_bundle.mjs')) as typeof import('@mediapipe/tasks-vision');
   // The library uses this factory once and then forgets it. Setting it ourselves lets the same
   // file work on the page too, where the library would load it as a classic script and fail.
   (globalThis as { ModuleFactory?: unknown }).ModuleFactory = ((await load('vision_wasm_module_internal.js')) as { default: unknown }).default;
+  return vision;
+}
+export const WASM = { wasmLoaderPath: '', wasmBinaryPath: `${BASE}/vision_wasm_module_internal.wasm` };
+
+export async function createFaceFinder(): Promise<FaceFinder> {
+  const vision = await loadVision();
   const landmarker: FaceLandmarker = await vision.FaceLandmarker.createFromOptions(
-    { wasmLoaderPath: '', wasmBinaryPath: `${BASE}/vision_wasm_module_internal.wasm` },
+    WASM,
     { baseOptions: { modelAssetPath: '/models/face_landmarker-float16-1.task', delegate: 'CPU' }, runningMode: 'IMAGE', numFaces: 6, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true },
   );
   const look = (photo: CanvasImageSource, area: Area): Face[] => {

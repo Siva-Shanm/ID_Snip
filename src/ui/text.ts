@@ -37,7 +37,7 @@ export const text = {
     share: 'The shared photo didn’t arrive. Choose it here instead.', exportFailed: 'That didn’t work. Change a setting or add the photo again.',
   },
   notices: { several: (n: number) => `${n} photos were shared. Using the first one.`, animated: 'That was an animation. Using the first frame.' },
-  editor: { tabs: { size: 'Size', adjust: 'Light', backdrop: 'Background', check: 'Check', export: 'Save' }, undo: 'Undo', redo: 'Redo' },
+  editor: { tabs: { size: 'Size', adjust: 'Light', backdrop: 'Background', coat: 'Coat', check: 'Check', export: 'Save' }, undo: 'Undo', redo: 'Redo' },
   crop: {
     title: 'Line up the head', how: 'Drag the photo and zoom until the green lines sit in the dashed bands.',
     stage: 'Photo. Drag to move. Arrow keys move it, plus and minus zoom.', auto: 'Auto', autoLabel: 'Reset to auto', centre: 'Centre', centreLabel: 'Centre photo',
@@ -72,11 +72,22 @@ export const text = {
     touch: 'Touch up by hand', touchHow: 'Paint over leftovers to erase them, or over missing hair to bring it back. Two fingers zoom.', keep: 'Keep', erase: 'Erase', closer: 'Closer', whole: 'Whole photo', clearTouch: 'Start over', size: 'Brush size', softness: 'Brush softness', done: 'Done',
     edges: 'If the outline looks wrong', shift: 'Tighter or looser outline', feather: 'Softer outline', stage: 'Photo. Paint to touch up the background. Arrow keys move the view.',
   },
+  coat: {
+    title: 'Put on a coat', how: 'Pick one. IDSnip takes off what you’re wearing and lines the collar up with your neck.', move: 'Drag the photo to move the coat. Drag a dot to resize or tilt it.',
+    warnTitle: 'This changes how you look in the photo.', warn: 'Don’t use it for passports, visas or government IDs. It’s fine for CVs, profile pictures, and college or office IDs that allow it.', show: 'Show anyway',
+    none: 'None', names: { suit: 'Suit and tie', blazer: 'Blazer' }, colours: { black: 'Black', charcoal: 'Charcoal', navy: 'Navy' },
+    needsBackdrop: (c: string) => `Your background turns ${c} too, because the coat needs you cut out first. You can change the colour on the Background tab.`,
+    asking: (mb: string) => `Trying on a coat needs a one-time ${mb} download. You’re on mobile data.`, downloading: (pct: number) => `Getting the coats: ${pct}%. This happens once.`, working: 'Fitting the coat…',
+    failed: 'The coat didn’t load.', noHead: 'Mark the head on the Size tab first, so the coat knows where your neck is.',
+    doubt: { covered: 'A head covering hides the neck, so the fit is a guess. Move the coat until it looks right.', hidden: 'Your neck is hard to see here, so the fit is a guess. Move the coat until it looks right.', turned: 'You’re turned to one side, so the coat may not line up. A photo facing straight ahead works better.' },
+    fit: 'Adjust the fit', size: 'Coat size', width: 'Shoulder width', tilt: 'Tilt', nudge: { left: 'Left', right: 'Right', up: 'Up', down: 'Down' }, nudgeLong: { left: 'Move coat left', right: 'Move coat right', up: 'Move coat up', down: 'Move coat down' }, auto: 'Auto', autoLong: 'Auto fit the coat',
+    stage: 'Photo. Drag to move the coat. Arrow keys move it, plus and minus resize it.',
+  },
   checks: {
     title: 'Check before you save', how: 'Rules first, then our own hints. Only the office can accept a photo.', working: 'Checking the photo…', offRules: (p: string) => `Doesn’t match the ${p} rules:`, offCount: (n: number, p: string) => `${n} ${n === 1 ? 'thing doesn’t' : 'things don’t'} match the ${p} rules.`, offMeans: 'The photo could be refused. You can still download it.',
     fixAll: (f: { place: boolean; background: boolean }) => (f.place && f.background ? 'Fix the position and background' : f.place ? 'Fix the position' : 'Change the background'), enlarged: (v: number) => `Enlarged to ${v}% to reach the required size.`,
     summary: (n: number) => (n ? `${n} ${n === 1 ? 'thing' : 'things'} worth checking` : 'Nothing stood out'), see: 'See the list',
-    verdict: { ok: 'OK', off: 'Doesn’t match', look: 'Worth checking', unknown: 'Couldn’t check' }, fix: { size: 'Open Size', adjust: 'Open Light', backdrop: 'Open Background', colour: (c: string) => `Make it ${c.toLowerCase()}`, export: 'Open Save', level: 'Level it' }, right: 'It’s right', unknownHead: 'Mark the head on the Size tab to check this.', noFace: 'No face was found.',
+    verdict: { ok: 'OK', off: 'Doesn’t match', look: 'Worth checking', unknown: 'Couldn’t check' }, fix: { size: 'Open Size', adjust: 'Open Light', backdrop: 'Open Background', coat: 'Open Coat', colour: (c: string) => `Make it ${c.toLowerCase()}`, export: 'Open Save', level: 'Level it' }, right: 'It’s right', unknownHead: 'Mark the head on the Size tab to check this.', noFace: 'No face was found.',
     name: { file: 'File', blank: 'Empty space', edge: 'Outline', resolution: 'Detail', head: 'Head size', tilt: 'Head straight', centre: 'Centred', eyes: 'Eyes open', mouth: 'Mouth', blur: 'Sharpness', light: 'Lighting', background: 'Background', edits: 'Changes' },
     why: {
       'head.small': (v: number) => `The head is ${v}% of the photo, which is under the range. Zoom in.`, 'head.big': (v: number) => `The head is ${v}% of the photo, which is over the range. Zoom out.`,
@@ -87,7 +98,7 @@ export const text = {
       'blank.empty': () => 'The frame goes past the edge of the photo, so part of it is empty. Zoom in or move the photo.', 'background.clear': () => 'The background is see-through. The rules ask for a colour.', 'edge.faint': () => 'Some of the outline nearly matches the background, so hair or clothes may have blended in. Look closely at the edges.', 'edits.background': () => 'You changed the background. Some offices don’t accept edited photos.',
       'background.busy': () => 'The background isn’t plain, or has shadows on it. Use a bare wall.', 'background.colour': () => 'The background doesn’t look like the colour the rules ask for.',
       'resolution.small': (v: number) => `The photo is too small and gets enlarged to ${v}%, so it’ll look soft. Use a bigger photo or take it closer.`,
-      'edits.flipped': () => 'The photo is flipped, so it shows a mirror image.', 'edits.colour': () => 'You changed the light or colour. Some offices don’t accept edited photos.',
+      'edits.coat': () => 'You put a coat on, which changes how you look. Don’t use it for passports, visas or government IDs.', 'edits.flipped': () => 'The photo is flipped, so it shows a mirror image.', 'edits.colour': () => 'You changed the light or colour. Some offices don’t accept edited photos.',
     } as Record<string, (v: number) => string>,
     fileOver: 'The file doesn’t meet the KB limit. See the Save tab.', fileFormat: (f: string) => `${f} isn’t a listed file type.`,
     remember: 'Things we can’t check',
@@ -136,7 +147,7 @@ export const text = {
   },
   offline: {
     title: 'Use it without internet', setup: 'Set up offline use', ready: 'Everything’s saved on this device. No internet needed.', notReady: 'Not fully saved yet.', how: (mb: string) => `This saves the last pieces, up to ${mb}, so every tool works in airplane mode. You only do it once.`,
-    core: 'The app', packs: { face: 'Face finder', cutout: 'Background remover', heic: 'HEIC photo support' }, saved: 'Saved', missing: 'Not saved', full: 'Not enough space. Free some up and try again. The rest of the app still works.',
+    core: 'The app', packs: { face: 'Face finder', cutout: 'Background remover', coat: 'Coats', heic: 'HEIC photo support' }, saved: 'Saved', missing: 'Not saved', full: 'Not enough space. Free some up and try again. The rest of the app still works.',
     failed: 'The download stopped. Try again to pick up where it left off.', noWorker: 'This browser can’t save the app for offline use.',
   },
   shortcut: {

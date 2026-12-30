@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { readFile } from 'node:fs/promises';
 import { readJpeg } from '../../src/engine/metadata/jpeg';
 import { readPng } from '../../src/engine/metadata/png';
@@ -505,6 +506,125 @@ test('the cutout works on a photo stored sideways', async ({ page, site }) => {
   expect(seen.map(blueish)).toEqual([true, true, true, true, false]);
 });
 
+const custom = async (page: Page, site: Site, file: string) => {
+  await page.goto(site.url);
+  await page.getByRole('button', { name: /Another size/ }).click();
+  await page.getByLabel('Width').fill('600'); await page.getByLabel('Height').fill('750'); await page.getByLabel('Unit').selectOption('px');
+  await page.getByRole('button', { name: 'Use this size' }).click();
+  await add(page, file);
+  await expect(headLine(page)).toBeVisible({ timeout: 30_000 });
+};
+const coat = async (page: Page, name: RegExp) => {
+  const b = page.getByRole('button', { name });
+  await b.click({ timeout: 60_000 }); // waits for a cutout that started by itself
+  await expect(b).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+};
+/** Low down on both sides: her orange suit, or a black coat. */
+const CHEST: [number, number][] = [[0.12, 0.985], [0.88, 0.985]];
+const dark = (p: number[]) => Math.max(...p.slice(0, 3)) < 90;
+
+test('a coat replaces the clothes, can be moved, and undone', async ({ page, site }) => {
+  await custom(page, site, face);
+  await tab(page, 'Coat');
+  await expect(page.getByText('This changes how you look in the photo.')).toBeHidden(); // it's fine for a size of your own
+  await coat(page, /Suit and tie.*Black/);
+  const first = await at(page, (await save(page)).bytes, [...CHEST, [0.5, 0.45], ...CORNERS]);
+  expect(first.map(dark)).toEqual([true, true, false, false, false, false, false]);
+  expect(Math.min(...first[3]!)).toBeGreaterThan(249); // the background came along by itself
+  await tab(page, 'Coat');
+  await coat(page, /Blazer.*Navy/);
+  const size = page.getByLabel('Coat size'), stage = page.getByRole('application', { name: /Drag to move the coat/ });
+  await size.fill('120'); await page.getByLabel('Tilt').fill('4');
+  await stage.press('ArrowDown'); await page.getByRole('button', { name: 'Move coat left' }).click();
+  await expect(size).toHaveValue('120'); await expect(page.getByLabel('Tilt')).toHaveValue('4');
+  const box = (await stage.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2, box.y + 5, { steps: 4 }); await page.mouse.up();
+  const moved = await at(page, (await save(page)).bytes, [[0.12, 0.8], [0.88, 0.8]]);
+  for (const [r, , b] of moved) expect(b! - r!).toBeGreaterThan(15); // navy where the wall was
+  await tab(page, 'Coat');
+  await page.getByRole('button', { name: 'Auto fit the coat' }).click();
+  await expect(size).toHaveValue('100');
+  await page.getByRole('button', { name: 'None' }).click();
+  await expect(size).toBeHidden();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(size).toHaveValue('100');
+});
+
+test('coats are hidden for official photos, with the warning in full', async ({ page, site }) => {
+  await open(page, site, 'Kuwait passport', face);
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 });
+  await tab(page, 'Coat');
+  const warning = page.getByText('This changes how you look in the photo. Don’t use it for passports, visas or government IDs. It’s fine for CVs, profile pictures, and college or office IDs that allow it.');
+  await expect(warning).toBeVisible();
+  await expect(page.getByRole('button', { name: /Suit and tie/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show anyway' }).click();
+  await expect(warning).toBeVisible();
+  await coat(page, /Suit and tie.*Navy/);
+  await tab(page, 'Check'); await expect(warning).toBeVisible();
+  await expect(page.getByText('You put a coat on, which changes how you look.')).toBeVisible({ timeout: 20_000 });
+  expect((await save(page)).bytes.length).toBeGreaterThan(10_000); // still never blocked
+  await expect(warning).toBeVisible();
+});
+
+test('taking the background away takes the coat off, and a coat never follows into a passport photo', async ({ page, site }) => {
+  await custom(page, site, face);
+  await tab(page, 'Coat'); await coat(page, /Blazer.*Black/);
+  await tab(page, 'Background'); await page.getByRole('button', { name: 'Original' }).click();
+  await tab(page, 'Coat');
+  await expect(page.getByRole('button', { name: 'None' })).toHaveAttribute('aria-pressed', 'true');
+  await coat(page, /Blazer.*Black/);
+  const india = page.getByRole('button', { name: 'India passport upload' });
+  await expect(async () => { if (!(await india.isVisible())) await page.getByRole('button', { name: 'Back', exact: true }).click({ timeout: 1000 }); await expect(india).toBeVisible({ timeout: 500 }); }).toPass({ timeout: 15_000 });
+  await india.click();
+  await tab(page, 'Coat');
+  await expect(page.getByRole('button', { name: 'Show anyway' })).toBeVisible();
+});
+
+test('the coat fits a photo stored sideways', async ({ page, site }) => {
+  await custom(page, site, fixture('sideways-gps.jpg'));
+  await tab(page, 'Coat'); await coat(page, /Suit and tie.*Black/);
+  expect((await at(page, (await save(page)).bytes, CHEST)).map(dark)).toEqual([true, true]);
+});
+
+test('no accessibility problems on any screen', async ({ page, site }) => {
+  const scan = async (where: string) => {
+    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(violations.map((v) => `${where}: ${v.id} ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  };
+  await page.goto(site.url); await scan('home');
+  await page.getByRole('button', { name: 'Settings' }).click(); await scan('settings');
+  await page.goto(site.url); await page.getByRole('button', { name: /Another size/ }).click(); await scan('own size');
+  await page.goto(site.url); await page.getByRole('button', { name: 'Kuwait passport' }).click(); await scan('add');
+  await add(page, face);
+  await expect(headLine(page)).toContainText('Fits', { timeout: 20_000 }); await scan('Size');
+  await background(page, 'Blue'); await scan('Background');
+  await page.getByRole('button', { name: 'Touch up by hand' }).click(); await scan('touch up'); await page.getByRole('button', { name: 'Done' }).click();
+  await tab(page, 'Light'); await scan('Light');
+  await tab(page, 'Coat'); await scan('coat warning');
+  await page.getByRole('button', { name: 'Show anyway' }).click(); await coat(page, /Blazer.*Navy/); await scan('Coat');
+  await tab(page, 'Check'); await expect(page.getByText('You put a coat on')).toBeVisible({ timeout: 20_000 }); await scan('Check');
+  await tab(page, 'Save'); await expect(page.getByAltText('The finished photo')).toBeVisible({ timeout: 20_000 }); await scan('Save');
+  await page.getByRole('button', { name: 'Print several on one sheet' }).click(); await expect(page.getByRole('img', { name: /photos on/ })).toBeVisible(); await scan('print');
+  await page.goto(site.url); await page.getByRole('button', { name: 'Make a photo file smaller' }).click(); await add(page, face); await expect(page.getByText('→')).toBeVisible({ timeout: 20_000 }); await scan('compress');
+  await page.goto(site.url); await page.getByRole('button', { name: 'Clean up a signature' }).click(); await add(page, fixture('scribble.jpg')); await expect(page.getByRole('navigation')).toBeVisible(); await scan('signature');
+  await tab(page, 'Clean up'); await scan('clean up'); await tab(page, 'Save'); await scan('save signature');
+});
+
+test('on a short screen, or at 200% zoom, the tabs and the photo stay in view', async ({ page, site }) => {
+  await page.setViewportSize({ width: 640, height: 360 });
+  await open(page, site, 'Kuwait passport', face);
+  for (const name of ['Size', 'Light', 'Background', 'Coat', 'Check', 'Save']) await expect(page.getByRole('navigation').getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('application')).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+});
+
+test('a new screen moves the focus to its title', async ({ page, site }) => {
+  await page.goto(site.url);
+  await page.getByRole('button', { name: 'Kuwait passport' }).press('Enter');
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(page).toHaveTitle(/^.+ · IDSnip$/);
+});
+
 async function setUpOffline(page: Page, site: Site) {
   // Firefox waits for an answer to its storage prompt. The download mustn't.
   await page.addInitScript(() => { navigator.storage.persist = () => new Promise(() => undefined); });
@@ -521,6 +641,7 @@ test('everything works with the server gone, once set up', async ({ page, site, 
   await expect(headLine(page)).toContainText('Fits', { timeout: 25_000 });
   await background(page, 'White');
   expect(readJpeg((await save(page)).bytes)).toMatchObject({ width: 630, height: 810, dpi: 457 });
+  await tab(page, 'Coat'); await page.getByRole('button', { name: 'Show anyway' }).click(); await coat(page, /Suit and tie.*Charcoal/);
   await job(page, site, 'Make a photo file smaller', face); // PNG in, WebP out
   expect(readWebp((await download(page)).bytes)).toMatchObject({ width: 512, height: 512 });
   await page.getByRole('radio', { name: 'Don’t touch the picture' }).click();

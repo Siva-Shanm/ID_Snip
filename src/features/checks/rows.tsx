@@ -8,7 +8,7 @@ import { fixAll, setColour } from '../backdrop/cutout';
 import type { Made } from '../export/useMade';
 import { useChecks } from './useChecks';
 
-export type FixTab = 'size' | 'adjust' | 'backdrop' | 'export';
+export type FixTab = 'size' | 'adjust' | 'backdrop' | 'coat' | 'export';
 interface Action { label: string; run: () => void }
 export interface Row { id: string; name: string; verdict: Verdict; note?: string; fix?: Action; also?: Action }
 export interface Checked {
@@ -35,7 +35,7 @@ export function useRows(made: Made, format: FileFormat, open: (t: FixTab) => voi
     const base = { id: c.id, name: t.name[c.id], verdict: c.verdict };
     if (c.verdict === 'unknown') return { ...base, note: c.id === 'head' ? t.unknownHead : t.noFace };
     if (!c.why) return c.id === 'resolution' && c.value! > 101 ? { ...base, note: t.enlarged(c.value!) } : base;
-    const to = c.why === 'flipped' ? 'size' : c.id === 'edits' ? (c.why === 'background' ? 'backdrop' : 'adjust') : FIX[c.id];
+    const to = c.why === 'flipped' ? 'size' : c.id === 'edits' ? (c.why === 'background' ? 'backdrop' : c.why === 'coat' ? 'coat' : 'adjust') : FIX[c.id];
     const fix = c.why === 'lean' && faces.length ? { label: t.fix.level, run: () => change(alignedEdit(), `level${Date.now()}`) }
       : c.id === 'background' ? { label: t.fix.colour(preset.background.value.name), run: () => { open('backdrop'); void setColour(preset.background.value.hex); } }
         : to && { label: t.fix[to], run: () => open(to) };

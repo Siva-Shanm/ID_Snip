@@ -134,6 +134,6 @@ export function runChecks({ state, src, out, face, measured: m, head, official, 
   if (state.backdrop && !clear && m.outline !== undefined) add('edge', m.outline > T.MAX_FAINT_EDGE && 'faint');
   const bigger = enlargement(g, src, out);
   add('resolution', bigger > T.MAX_ENLARGE && 'small', Math.round(bigger * 100));
-  if (official) add('edits', g.flipX ? 'flipped' : state.backdrop ? 'background' : Object.values(state.adjust).some((v) => v !== 0) && 'colour');
+  if (official) add('edits', g.flipX ? 'flipped' : state.coat ? 'coat' : state.backdrop ? 'background' : Object.values(state.adjust).some((v) => v !== 0) && 'colour');
   return list;
 }

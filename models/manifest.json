@@ -66,6 +66,67 @@
         }
       ]
     },
+    "coat": {
+      "version": "1",
+      "files": [
+        {
+          "url": "/models/selfie-multiclass-float32-1.tflite",
+          "bytes": 16371837,
+          "sha256": "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0",
+          "source": "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite",
+          "version": "float32/1",
+          "licence": "Apache-2.0 (model card read 2026-12-30)"
+        },
+        {
+          "url": "/models/coats-1/suit-black.webp",
+          "bytes": 42638,
+          "sha256": "ff1efa0d3a06a834dc93fefc0ca12a661fe4281d7da9992af82dd175d8edf3df",
+          "source": "repo:coats/suit-black.webp",
+          "version": "1",
+          "licence": "Public domain (NASA photo, see coats/SOURCES.md)"
+        },
+        {
+          "url": "/models/coats-1/suit-charcoal.webp",
+          "bytes": 50300,
+          "sha256": "a0910506d985895cdc4417203b1814da6955e25f1588fd521abf38a48c5b7324",
+          "source": "repo:coats/suit-charcoal.webp",
+          "version": "1",
+          "licence": "Public domain (NASA photo, see coats/SOURCES.md)"
+        },
+        {
+          "url": "/models/coats-1/suit-navy.webp",
+          "bytes": 52480,
+          "sha256": "753e60dcc7838f56d7ec6bd87dffaf446d58773a114fad34df6fb206b4eadda8",
+          "source": "repo:coats/suit-navy.webp",
+          "version": "1",
+          "licence": "Public domain (NASA photo, see coats/SOURCES.md)"
+        },
+        {
+          "url": "/models/coats-1/blazer-black.webp",
+          "bytes": 30138,
+          "sha256": "16fc31295ba1c11177faacf31c6b6c04ffa61f10aca0ad0c109c87239a8956e6",
+          "source": "repo:coats/blazer-black.webp",
+          "version": "1",
+          "licence": "Public domain (NASA photo, see coats/SOURCES.md)"
+        },
+        {
+          "url": "/models/coats-1/blazer-charcoal.webp",
+          "bytes": 37552,
+          "sha256": "a2b072de5207a42ca34b7f97b2f39cdb3385118b3df58c77e81f758ac66d6769",
+          "source": "repo:coats/blazer-charcoal.webp",
+          "version": "1",
+          "licence": "Public domain (NASA photo, see coats/SOURCES.md)"
+        },
+        {
+          "url": "/models/coats-1/blazer-navy.webp",
+          "bytes": 36574,
+          "sha256": "766f6fa83e96385385223e05257c7021dc23529632819e7f8eec9d41c4c9b9c7",
+          "source": "repo:coats/blazer-navy.webp",
+          "version": "1",
+          "licence": "Public domain (NASA photo, see coats/SOURCES.md)"
+        }
+      ]
+    },
     "heic": {
       "version": "1.6.7",
       "files": [
