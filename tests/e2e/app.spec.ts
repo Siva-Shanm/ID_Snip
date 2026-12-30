@@ -244,6 +244,8 @@ test('Android share, online and offline, never reaches the host', async ({ page,
 });
 
 async function setUpOffline(page: Page, site: Site) {
+  // Firefox waits for an answer to its storage prompt. The download mustn't.
+  await page.addInitScript(() => { navigator.storage.persist = () => new Promise(() => undefined); });
   await page.goto(site.url); await workerReady(page);
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Set up offline use' }).click();

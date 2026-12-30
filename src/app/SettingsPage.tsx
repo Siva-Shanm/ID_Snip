@@ -25,7 +25,8 @@ function Offline({ version }: { version: number }) {
   const setup = async () => {
     setError('');
     try {
-      await navigator.storage?.persist?.().catch(() => false);
+      // Firefox shows a permission prompt here. Don't make the download wait for the answer.
+      void navigator.storage?.persist?.().catch(() => false);
       for (const id of PACK_IDS) await downloadPack(id, (share) => setBusy({ id, share }));
     } catch (e) { setError((e as Error).name === 'QuotaExceededError' ? t.full : t.failed); }
     setBusy(undefined);

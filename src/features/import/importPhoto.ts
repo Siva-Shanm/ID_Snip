@@ -86,13 +86,13 @@ export async function findFaces(agreed = false) {
     set({ face: { is: 'finding' } });
     const faces = await engine().findFaces().catch(async (e) => {
       // Some browsers can't run the model in a worker. On the page it briefly blocks, but it works.
-      console.warn('Face finder failed in the worker, trying the page:', e);
+      console.warn('Face finder failed in the worker, trying the page:', String(e));
       const { findOnPage } = await import('./findOnPage');
       return findOnPage(get().photo!.preview);
     });
     if (current()) useFaces(faces);
   } catch (e) {
-    console.warn('Face finder failed:', e);
+    console.warn('Face finder failed:', String(e));
     if (current()) set({ face: { is: 'failed' } });
   }
 }

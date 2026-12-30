@@ -9,7 +9,8 @@ export default defineConfig({
   projects: [
     { name: 'chromium-phone', use: { ...devices['Pixel 7'], viewport: { width: 360, height: 740 }, ...chromium } },
     { name: 'chromium-desktop', use: { ...devices['Desktop Chrome'], ...chromium } },
-    { name: 'firefox', use: devices['Desktop Firefox'] },
+    // Closer to a normal desktop Firefox: colour profiles on, and WebGL allowed without a graphics card.
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: { firefoxUserPrefs: { 'gfx.color_management.mode': 2, 'webgl.force-enabled': true } } } },
     // Not the same as Safari on a real iPhone.
     { name: 'webkit-phone', use: devices['iPhone 13 Pro'] },
   ],
